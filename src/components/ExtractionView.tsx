@@ -1,21 +1,17 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { FileText, Download, AlertTriangle } from 'lucide-react';
+import { FileText, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { AccountCodeSelector } from '@/components/AccountCodeSelector';
 import { useToast } from '@/components/ui/Toast';
 import { extractGmailContent, validateGmailContent } from '@/lib/gmail-parser';
 import { extractBillData } from '@/lib/llm';
-import { storage } from '@/lib/storage';
-import { generateXeroCSV, downloadCSV } from '@/lib/csv';
-import { validateBill, validateExtraction } from '@/lib/validation';
-import { generateId, formatCurrency } from '@/lib/utils';
-import type { XeroBill } from '@/lib/types';
+import { validateExtraction } from '@/lib/validation';
+import { formatCurrency } from '@/lib/utils';
+import type { ExtractionResult } from '@/lib/types';
 
 export function ExtractionView() {
-    const [extractedBill, setExtractedBill] = useState<XeroBill | null>(null);
-    const [accountCode, setAccountCode] = useState('');
+	    const [extractedBill, setExtractedBill] = useState<ExtractionResult | null>(null);
     const { showToast } = useToast();
 
     const extractMutation = useMutation({
@@ -75,99 +71,17 @@ export function ExtractionView() {
                 });
             }
 
-            const bill: XeroBill = {
-                id: generateId(),
-                ...extracted,
-                status: 'extracted',
-                createdAt: new Date().toISOString(),
-                emailSubject: gmailContent.subject,
-                emailFrom: gmailContent.from
-            };
+	            console.log('[GmailToXero] [Extraction] Final extraction result (normalized)', extracted);
 
-            console.log('[GmailToXero] [Extraction] Final XeroBill object', bill);
-
-            setExtractedBill(bill);
+	            setExtractedBill(extracted);
             showToast('success', 'Bill extracted successfully!');
-            return bill;
+	            return extracted;
         },
         onError: (error: Error) => {
             console.error('[GmailToXero] [Extraction] Mutation error', error);
             showToast('error', error.message);
         }
     });
-
-    const saveMutation = useMutation({
-        mutationFn: async () => {
-            console.log('[GmailToXero] [SaveDraft] Save draft mutation triggered');
-            if (!extractedBill) {
-                console.warn('[GmailToXero] [SaveDraft] No extracted bill to save');
-                return;
-            }
-
-            const billToSave = {
-                ...extractedBill,
-                accountCode: accountCode || undefined,
-                status: 'draft' as const
-            };
-
-            // Validate before saving
-            const validation = validateBill(billToSave);
-            console.log('[GmailToXero] [SaveDraft] Validation result', validation);
-            if (!validation.valid) {
-                throw new Error(`Validation failed: ${validation.errors.map(e => e.message).join(', ')}`);
-            }
-
-            await storage.saveBill(billToSave);
-            console.log('[GmailToXero] [SaveDraft] Bill saved as draft in storage', billToSave);
-            showToast('success', 'Bill saved as draft');
-            return billToSave;
-        },
-        onSuccess: () => {
-            console.log('[GmailToXero] [SaveDraft] Save draft mutation succeeded, resetting UI state');
-            setExtractedBill(null);
-            setAccountCode('');
-        },
-        onError: (error: Error) => {
-            console.error('[GmailToXero] [SaveDraft] Error while saving draft', error);
-            showToast('error', error.message);
-        }
-    });
-
-    const handleExport = () => {
-        console.log('[GmailToXero] [Export] Export handler triggered');
-        if (!extractedBill) return;
-
-        const billToExport = {
-            ...extractedBill,
-            accountCode: accountCode || undefined,
-            status: 'exported' as const
-        };
-
-        // Validate before export
-        const validation = validateBill(billToExport);
-        console.log('[GmailToXero] [Export] Validation result before export', validation);
-        if (!validation.valid) {
-            showToast('error', `Cannot export: ${validation.errors.map(e => e.message).join(', ')}`);
-            return;
-        }
-
-        if (validation.warnings.length > 0) {
-            validation.warnings.forEach(w => {
-                showToast('warning', w.message, 4000);
-            });
-        }
-
-        const csv = generateXeroCSV([billToExport]);
-        console.log('[GmailToXero] [Export] Generated CSV for export', { invoiceNumber: billToExport.invoiceNumber });
-        downloadCSV(csv, `xero-bill-${billToExport.invoiceNumber}.csv`);
-
-        storage.saveBill(billToExport);
-        console.log('[GmailToXero] [Export] Bill saved as exported in storage', billToExport);
-        showToast('success', 'CSV exported successfully!');
-
-        setExtractedBill(null);
-        setAccountCode('');
-    };
 
     if (extractMutation.isPending) {
         return (
@@ -225,52 +139,38 @@ export function ExtractionView() {
                 </div>
             )}
 
-            <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div className="font-medium text-gray-700">Vendor:</div>
-                    <div>{extractedBill.contactName}</div>
+	            <div className="space-y-3">
+	                <div className="grid grid-cols-2 gap-2 text-sm">
+	                    <div className="font-medium text-gray-700">Vendor:</div>
+	                    <div>{extractedBill.contactName}</div>
 
-                    <div className="font-medium text-gray-700">Invoice #:</div>
-                    <div>{extractedBill.invoiceNumber}</div>
+	                    <div className="font-medium text-gray-700">Invoice #:</div>
+	                    <div>{extractedBill.invoiceNumber}</div>
 
-                    <div className="font-medium text-gray-700">Date:</div>
-                    <div>{extractedBill.date}</div>
+	                    <div className="font-medium text-gray-700">Date:</div>
+	                    <div>{extractedBill.date}</div>
 
-                    <div className="font-medium text-gray-700">Amount:</div>
-                    <div className="font-semibold">
-                        {formatCurrency(extractedBill.total, extractedBill.currencyCode)}
-                    </div>
-                </div>
+	                    <div className="font-medium text-gray-700">Amount:</div>
+	                    <div className="font-semibold">
+	                        {formatCurrency(extractedBill.total, extractedBill.currencyCode)}
+	                    </div>
+	                </div>
 
-                <div>
-                    <div className="font-medium text-gray-700 text-sm mb-1">Description:</div>
-                    <div className="text-sm text-gray-600">{extractedBill.description}</div>
-                </div>
+	                <div>
+	                    <div className="font-medium text-gray-700 text-sm mb-1">Description:</div>
+	                    <div className="text-sm text-gray-600">{extractedBill.description}</div>
+	                </div>
+	            </div>
 
-                <AccountCodeSelector
-                    value={accountCode}
-                    onChange={setAccountCode}
-                    vendorName={extractedBill.contactName}
-                />
-            </div>
-
-            <div className="flex gap-2">
-                <Button
-                    onClick={handleExport}
-                    disabled={!accountCode.trim()}
-                    className="flex-1"
-                >
-                    <Download className="h-4 w-4 mr-2" />
-                    Export CSV
-                </Button>
-                <Button
-                    onClick={() => saveMutation.mutate()}
-                    variant="outline"
-                    disabled={saveMutation.isPending}
-                >
-                    Save Draft
-                </Button>
-            </div>
+	            <div className="flex gap-2">
+	                <Button
+	                    onClick={() => extractMutation.mutate()}
+	                    className="flex-1"
+	                >
+	                    <FileText className="h-4 w-4 mr-2" />
+	                    Re-extract from Current Email
+	                </Button>
+	            </div>
         </div>
     );
 }
