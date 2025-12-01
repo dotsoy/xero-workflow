@@ -124,6 +124,31 @@ export function validateExtraction(result: ExtractionResult): ValidationResult {
         errors.push({ field: 'total', message: 'Failed to extract valid amount' });
     }
 
+	    // Soft validation for additional Xero CSV required fields - use warnings so user can still see partial results
+	    if (!result.date) {
+	        warnings.push({ field: 'date', message: 'Invoice date is missing; required for Xero CSV import' });
+	    }
+
+	    if (!result.dueDate) {
+	        warnings.push({ field: 'dueDate', message: 'Due date is missing; required for Xero CSV import' });
+	    }
+
+	    if (!result.quantity || result.quantity <= 0) {
+	        warnings.push({ field: 'quantity', message: 'Quantity is missing or invalid; Xero requires a positive quantity' });
+	    }
+
+	    if (!result.unitAmount || result.unitAmount <= 0) {
+	        warnings.push({ field: 'unitAmount', message: 'Unit amount is missing or invalid; Xero requires a positive unit amount' });
+	    }
+
+	    if (!result.accountCode) {
+	        warnings.push({ field: 'accountCode', message: 'Account code is missing; this field is required in the Xero CSV template' });
+	    }
+
+	    if (!result.taxType) {
+	        warnings.push({ field: 'taxType', message: 'Tax type is missing; this field is required in the Xero CSV template' });
+	    }
+
     return {
         valid: errors.length === 0,
         errors,

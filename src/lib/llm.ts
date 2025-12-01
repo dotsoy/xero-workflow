@@ -114,22 +114,44 @@ export async function validateOpenRouterApiKey(
     }
 }
 
-const EXTRACTION_PROMPT = `You are an AI assistant that extracts billing information from emails.
+const EXTRACTION_PROMPT = `You are an AI assistant that extracts billing information for Xero "Import bills and credit notes" CSV from raw email text.
 
-Extract the following fields from the email content and provide a confidence score (0-100) for each field:
+Map the email content to the following JSON schema (property names MUST match exactly):
 
-REQUIRED FIELDS:
-- contactName: The vendor/sender name (e.g., "Amazon Web Services", "Uber", "Adobe")
-- date: Invoice date in ISO format YYYY-MM-DD
-- invoiceNumber: Invoice/bill number (e.g., "INV-2024-001", "123456")
-- total: Total amount as a number (no currency symbols)
-- currencyCode: ISO currency code (USD, EUR, GBP, CNY, AUD, etc.)
-- description: Brief description of the service/product
+REQUIRED FIELDS (must always be present, never null or empty):
+- contactName: Supplier / vendor name, e.g. "Amazon Web Services", "Uber", "Adobe". (maps to *ContactName)
+- date: Invoice date in ISO format YYYY-MM-DD. (maps to *InvoiceDate)
+- dueDate: Payment due date in ISO format YYYY-MM-DD. (maps to *DueDate)
+- invoiceNumber: Invoice or bill number, e.g. "INV-2024-001", "123456". (maps to *InvoiceNumber)
+- total: Total amount for the bill as a number (no currency symbols or thousand separators). (maps to Total)
+- currencyCode: ISO currency code, e.g. USD, EUR, GBP, CNY, AUD. (maps to Currency)
+- description: Brief description of what this bill is for (max 100 characters). (maps to Description)
+- quantity: Quantity for the main line item as a number. (maps to *Quantity)
+- unitAmount: Unit price for the main line item as a number. (maps to *UnitAmount)
+- accountCode: Xero account code that this bill should be coded to, for example "400" or "600". (maps to *AccountCode)
+- taxType: Xero tax type code inferred from the email, for example "NONE", "INPUT", "INPUT2". (maps to *TaxType)
 
 OPTIONAL FIELDS:
-- dueDate: Payment due date in ISO format YYYY-MM-DD
-- reference: PO number or reference
-- taxAmount: Tax amount as a number
+- reference: PO number or reference.
+- taxAmount: Tax amount as a number. (maps to TaxAmount)
+- emailAddress: Supplier email address (usually the "from" email address). (maps to EmailAddress)
+- poAddressLine1, poAddressLine2, poAddressLine3, poAddressLine4: Postal address lines. (maps to POAddressLine1-4)
+- poCity: City for postal address. (maps to POCity)
+- poRegion: Region / state / province. (maps to PORegion)
+- poPostalCode: Postal / ZIP code. (maps to POPostalCode)
+- poCountry: Country name. (maps to POCountry)
+- inventoryItemCode: Xero inventory item code if clearly mentioned. (maps to InventoryItemCode)
+- trackingName1, trackingOption1, trackingName2, trackingOption2: Xero tracking categories and options.
+
+NOTES:
+- You are extracting a single bill (one invoice) from the email.
+- If the email contains multiple line items, collapse them into a single summary line using:
+  - quantity = total quantity,
+  - unitAmount = total / quantity (best effort),
+  - description = a short summary that covers the main items.
+- All money amounts (total, taxAmount, unitAmount) must be numbers only, with a dot as decimal separator and no currency symbols (e.g. 1234.56).
+- quantity can be a decimal number if needed.
+- For accountCode and taxType, infer the most likely values from the vendor and description. If you are unsure, choose a reasonable generic value and set a low confidence.
 
 EXAMPLES:
 
@@ -139,19 +161,27 @@ Output:
 {
   "contactName": "Amazon Web Services",
   "date": "2024-12-01",
+  "dueDate": "2025-01-15",
   "invoiceNumber": "123456789",
   "total": 1234.56,
   "currencyCode": "USD",
-  "dueDate": "2025-01-15",
   "description": "AWS cloud services - December 2024",
+  "quantity": 1,
+  "unitAmount": 1234.56,
+  "accountCode": "400",
+  "taxType": "NONE",
   "confidence": {
     "contactName": 100,
     "date": 90,
+    "dueDate": 100,
     "invoiceNumber": 100,
     "total": 100,
     "currencyCode": 100,
-    "dueDate": 100,
-    "description": 80
+    "description": 80,
+    "quantity": 90,
+    "unitAmount": 90,
+    "accountCode": 60,
+    "taxType": 60
   }
 }
 
@@ -161,29 +191,39 @@ Output:
 {
   "contactName": "Acme Corp",
   "date": "2024-11-20",
+  "dueDate": "2024-12-20",
   "invoiceNumber": "AC-2024-567",
   "total": 500.00,
   "currencyCode": "EUR",
   "description": "Services from Acme Corp",
+  "quantity": 1,
+  "unitAmount": 500.00,
+  "accountCode": "400",
+  "taxType": "NONE",
   "confidence": {
     "contactName": 100,
     "date": 100,
+    "dueDate": 60,
     "invoiceNumber": 100,
     "total": 100,
     "currencyCode": 100,
-    "description": 60
+    "description": 60,
+    "quantity": 80,
+    "unitAmount": 80,
+    "accountCode": 50,
+    "taxType": 50
   }
 }
 
 INSTRUCTIONS:
 1. Return ONLY a valid JSON object with the extracted fields, no extra text.
-2. Include a "confidence" object with scores (0-100) for each extracted field.
-3. For OPTIONAL fields, if a field cannot be found, omit it from the response.
-4. For REQUIRED fields (contactName, date, invoiceNumber, total, currencyCode, description), you MUST always provide a value. If you are unsure, make your best guess from context and set a low confidence (e.g. 20-40).
-5. Use today's date if invoice date is unclear (but set low confidence).
-6. For contactName, extract the company/vendor name, not individual person names.
-7. Ensure all amounts are numbers without currency symbols (e.g. 1234.56, not "1,234.56 USD").
-8. Description should be concise (max 100 characters).
+2. The top-level JSON object must use exactly the property names listed above.
+3. Include a "confidence" object with scores (0-100) for each extracted field you output (the examples only show some fields for brevity).
+4. For REQUIRED fields you MUST always provide a value. If you are unsure, make your best guess from context and set a low confidence (e.g. 20-40).
+5. For OPTIONAL fields, if a field cannot be found, simply omit it from the JSON.
+6. Use today's date if invoice date is unclear (but set low confidence).
+7. For contactName, extract the company/vendor name, not individual person names.
+8. Make sure all amount fields are numbers without currency symbols or thousand separators.
 
 Return the JSON now:`;
 
@@ -321,6 +361,16 @@ function normalizeExtractionResult(raw: any): ExtractionResult {
 	    const taxAmount = normalizeNumber(result.taxAmount);
 	    if (taxAmount !== undefined) {
 	        result.taxAmount = taxAmount;
+	    }
+
+	    const quantity = normalizeNumber(result.quantity);
+	    if (quantity !== undefined) {
+	        result.quantity = quantity;
+	    }
+
+	    const unitAmount = normalizeNumber(result.unitAmount);
+	    if (unitAmount !== undefined) {
+	        result.unitAmount = unitAmount;
 	    }
 
 	    if (result.currencyCode) {

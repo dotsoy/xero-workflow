@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/components/ui/Toast';
 import { extractGmailContent, validateGmailContent } from '@/lib/gmail-parser';
@@ -122,34 +121,33 @@ export function ExtractionView() {
 	        ? Object.entries(extractedBill.confidence).filter(([_, score]) => (score as number) < 70)
 	        : [];
 
-	    // Xero CSV 字段预览（单行），包含你提供的所有列
+	    // Xero CSV 字段预览（单行），直接使用 LLM 抽取的所有字段
 	    const csvPreviewFields = [
 	        { label: '*ContactName', value: extractedBill.contactName },
-	        { label: 'EmailAddress', value: gmailContent?.from ?? '' },
-	        { label: 'POAddressLine1', value: '' },
-	        { label: 'POAddressLine2', value: '' },
-	        { label: 'POAddressLine3', value: '' },
-	        { label: 'POAddressLine4', value: '' },
-	        { label: 'POCity', value: '' },
-	        { label: 'PORegion', value: '' },
-	        { label: 'POPostalCode', value: '' },
-	        { label: 'POCountry', value: '' },
+	        { label: 'EmailAddress', value: extractedBill.emailAddress ?? gmailContent?.from ?? '' },
+	        { label: 'POAddressLine1', value: extractedBill.poAddressLine1 ?? '' },
+	        { label: 'POAddressLine2', value: extractedBill.poAddressLine2 ?? '' },
+	        { label: 'POAddressLine3', value: extractedBill.poAddressLine3 ?? '' },
+	        { label: 'POAddressLine4', value: extractedBill.poAddressLine4 ?? '' },
+	        { label: 'POCity', value: extractedBill.poCity ?? '' },
+	        { label: 'PORegion', value: extractedBill.poRegion ?? '' },
+	        { label: 'POPostalCode', value: extractedBill.poPostalCode ?? '' },
+	        { label: 'POCountry', value: extractedBill.poCountry ?? '' },
 	        { label: '*InvoiceNumber', value: extractedBill.invoiceNumber },
 	        { label: '*InvoiceDate', value: extractedBill.date },
 	        { label: '*DueDate', value: extractedBill.dueDate ?? '' },
 	        { label: 'Total', value: extractedBill.total.toFixed(2) },
-	        { label: 'InventoryItemCode', value: '' },
+	        { label: 'InventoryItemCode', value: extractedBill.inventoryItemCode ?? '' },
 	        { label: 'Description', value: extractedBill.description },
-	        // 这里先假设只有一行明细：Quantity=1, UnitAmount=Total
-	        { label: '*Quantity', value: '1' },
-	        { label: '*UnitAmount', value: extractedBill.total.toFixed(2) },
-	        { label: '*AccountCode', value: '' },
-	        { label: '*TaxType', value: '' },
+	        { label: '*Quantity', value: extractedBill.quantity != null ? String(extractedBill.quantity) : '' },
+	        { label: '*UnitAmount', value: extractedBill.unitAmount != null ? extractedBill.unitAmount.toFixed(2) : '' },
+	        { label: '*AccountCode', value: extractedBill.accountCode ?? '' },
+	        { label: '*TaxType', value: extractedBill.taxType ?? '' },
 	        { label: 'TaxAmount', value: extractedBill.taxAmount != null ? extractedBill.taxAmount.toFixed(2) : '' },
-	        { label: 'TrackingName1', value: '' },
-	        { label: 'TrackingOption1', value: '' },
-	        { label: 'TrackingName2', value: '' },
-	        { label: 'TrackingOption2', value: '' },
+	        { label: 'TrackingName1', value: extractedBill.trackingName1 ?? '' },
+	        { label: 'TrackingOption1', value: extractedBill.trackingOption1 ?? '' },
+	        { label: 'TrackingName2', value: extractedBill.trackingName2 ?? '' },
+	        { label: 'TrackingOption2', value: extractedBill.trackingOption2 ?? '' },
 	        { label: 'Currency', value: extractedBill.currencyCode },
 	    ];
 
