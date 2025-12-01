@@ -244,8 +244,8 @@ async function extractWithOpenRouter(
     apiKey: string,
     model?: string
 ): Promise<ExtractionResult> {
-    // Default to a good general-purpose model if not specified
-    const selectedModel = model || 'anthropic/claude-3.5-sonnet';
+    // Default to free model
+    const selectedModel = model || 'x-ai/grok-4.1-fast:free';
 
     const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
@@ -259,9 +259,8 @@ async function extractWithOpenRouter(
             model: selectedModel,
             messages: [
                 { role: 'system', content: EXTRACTION_PROMPT },
-                { role: 'user', content: content }
+                { role: 'user', content: `Please extract billing information from the following email and return ONLY a valid JSON object, no other text:\n\n${content}` }
             ],
-            response_format: { type: 'json_object' },
             temperature: 0
         })
     });
@@ -272,5 +271,24 @@ async function extractWithOpenRouter(
     }
 
     const data = await response.json();
-    return JSON.parse(data.choices[0].message.content);
+    const responseContent = data.choices[0].message.content;
+
+    // 尝试从响应中提取 JSON
+    try {
+        // 首先尝试直接解析
+        return JSON.parse(responseContent);
+    } catch {
+        // 尝试从 markdown code block 中提取 JSON
+        const jsonMatch = responseContent.match(/```(?:json)?\s*([\s\S]*?)```/);
+        if (jsonMatch) {
+            return JSON.parse(jsonMatch[1].trim());
+        }
+        // 尝试找到第一个 { 和最后一个 } 之间的内容
+        const start = responseContent.indexOf('{');
+        const end = responseContent.lastIndexOf('}');
+        if (start !== -1 && end !== -1) {
+            return JSON.parse(responseContent.slice(start, end + 1));
+        }
+        throw new Error('无法解析模型返回的 JSON 数据');
+    }
 }

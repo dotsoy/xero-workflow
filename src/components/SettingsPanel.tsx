@@ -61,12 +61,16 @@ export function SettingsPanel() {
 
             setValidationStatus('success');
             setValidationResult(result);
+
+            // 延迟保存，让用户看到验证结果
+            setTimeout(() => {
+                const settings: LLMSettings = { provider, apiKey, model };
+                saveMutation.mutate(settings);
+            }, 1500);
+            return;
         }
 
         const settings: LLMSettings = { provider, apiKey };
-        if (provider === 'openrouter' && model) {
-            settings.model = model;
-        }
         saveMutation.mutate(settings);
     };
 
