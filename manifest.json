@@ -33,6 +33,7 @@
     "side_panel": {
         "default_path": "src/sidepanel/index.html"
     },
+    "options_page": "src/dashboard/index.html",
     "web_accessible_resources": [
         {
             "resources": [
