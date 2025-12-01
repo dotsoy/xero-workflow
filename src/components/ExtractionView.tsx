@@ -1,56 +1,74 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { FileText, Download } from 'lucide-react';
+import { FileText, Download, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { AccountCodeSelector } from '@/components/AccountCodeSelector';
+import { useToast } from '@/components/ui/Toast';
+import { extractGmailContent, validateGmailContent } from '@/lib/gmail-parser';
 import { extractBillData } from '@/lib/llm';
 import { storage } from '@/lib/storage';
 import { generateXeroCSV, downloadCSV } from '@/lib/csv';
+import { validateBill, validateExtraction } from '@/lib/validation';
 import { generateId, formatCurrency } from '@/lib/utils';
 import type { XeroBill } from '@/lib/types';
 
 export function ExtractionView() {
     const [extractedBill, setExtractedBill] = useState<XeroBill | null>(null);
     const [accountCode, setAccountCode] = useState('');
+    const { showToast } = useToast();
 
     const extractMutation = useMutation({
         mutationFn: async () => {
-            // Get current Gmail message content
+            // Get current Gmail tab
             const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
             if (!tab.id) throw new Error('No active tab');
 
-            const result = await chrome.scripting.executeScript({
-                target: { tabId: tab.id },
-                func: () => {
-                    // Extract email content from Gmail DOM
-                    const emailBody = document.querySelector('[data-message-id] .a3s')?.textContent || '';
-                    const subject = document.querySelector('h2.hP')?.textContent || '';
-                    const from = document.querySelector('[email]')?.getAttribute('email') || '';
-                    return { emailBody, subject, from };
-                }
-            });
+            // Extract email content using improved parser
+            const gmailContent = await extractGmailContent(tab.id);
 
-            const { emailBody, subject, from } = result[0]?.result || { emailBody: '', subject: '', from: '' };
-
-            if (!emailBody) {
-                throw new Error('Could not extract email content');
+            // Validate extracted content
+            const contentValidation = validateGmailContent(gmailContent);
+            if (!contentValidation.valid) {
+                throw new Error(`Failed to extract email: ${contentValidation.errors.join(', ')}`);
             }
 
-            const extracted = await extractBillData(emailBody);
+            if (gmailContent.isThread) {
+                showToast('info', 'Email thread detected. Extracting from most recent message.');
+            }
+
+            // Extract bill data using LLM
+            const extracted = await extractBillData(gmailContent.emailBody);
+
+            // Validate extraction
+            const extractionValidation = validateExtraction(extracted);
+            if (!extractionValidation.valid) {
+                throw new Error(`Extraction failed: ${extractionValidation.errors.map(e => e.message).join(', ')}`);
+            }
+
+            // Show warnings if any
+            if (extractionValidation.warnings.length > 0) {
+                extractionValidation.warnings.forEach(w => {
+                    showToast('warning', w.message, 5000);
+                });
+            }
 
             const bill: XeroBill = {
                 id: generateId(),
                 ...extracted,
                 status: 'extracted',
                 createdAt: new Date().toISOString(),
-                emailSubject: subject,
-                emailFrom: from
+                emailSubject: gmailContent.subject,
+                emailFrom: gmailContent.from
             };
 
             setExtractedBill(bill);
+            showToast('success', 'Bill extracted successfully!');
             return bill;
+        },
+        onError: (error: Error) => {
+            showToast('error', error.message);
         }
     });
 
@@ -64,12 +82,22 @@ export function ExtractionView() {
                 status: 'draft' as const
             };
 
+            // Validate before saving
+            const validation = validateBill(billToSave);
+            if (!validation.valid) {
+                throw new Error(`Validation failed: ${validation.errors.map(e => e.message).join(', ')}`);
+            }
+
             await storage.saveBill(billToSave);
+            showToast('success', 'Bill saved as draft');
             return billToSave;
         },
         onSuccess: () => {
             setExtractedBill(null);
             setAccountCode('');
+        },
+        onError: (error: Error) => {
+            showToast('error', error.message);
         }
     });
 
@@ -82,10 +110,25 @@ export function ExtractionView() {
             status: 'exported' as const
         };
 
+        // Validate before export
+        const validation = validateBill(billToExport);
+        if (!validation.valid) {
+            showToast('error', `Cannot export: ${validation.errors.map(e => e.message).join(', ')}`);
+            return;
+        }
+
+        if (validation.warnings.length > 0) {
+            validation.warnings.forEach(w => {
+                showToast('warning', w.message, 4000);
+            });
+        }
+
         const csv = generateXeroCSV([billToExport]);
         downloadCSV(csv, `xero-bill-${billToExport.invoiceNumber}.csv`);
 
         storage.saveBill(billToExport);
+        showToast('success', 'CSV exported successfully!');
+
         setExtractedBill(null);
         setAccountCode('');
     };
@@ -101,21 +144,6 @@ export function ExtractionView() {
         );
     }
 
-    if (extractMutation.isError) {
-        return (
-            <div className="p-4">
-                <div className="bg-red-50 border border-red-200 rounded-md p-4">
-                    <p className="text-sm text-red-800">
-                        {(extractMutation.error as Error).message}
-                    </p>
-                </div>
-                <Button onClick={() => extractMutation.reset()} className="mt-4 w-full">
-                    Try Again
-                </Button>
-            </div>
-        );
-    }
-
     if (!extractedBill) {
         return (
             <div className="p-4">
@@ -123,15 +151,43 @@ export function ExtractionView() {
                     <FileText className="h-4 w-4 mr-2" />
                     Extract Bill from Current Email
                 </Button>
+                <p className="text-xs text-gray-500 mt-2 text-center">
+                    Open an invoice email in Gmail, then click to extract
+                </p>
             </div>
         );
     }
+
+    // Calculate average confidence
+    const avgConfidence = extractedBill.confidence
+        ? Math.round(Object.values(extractedBill.confidence).reduce((a: number, b: number) => a + b, 0) / Object.keys(extractedBill.confidence).length)
+        : 0;
+
+    const lowConfidenceFields = extractedBill.confidence
+        ? Object.entries(extractedBill.confidence).filter(([_, score]) => (score as number) < 70)
+        : [];
 
     return (
         <div className="p-4 space-y-4">
             <div className="bg-green-50 border border-green-200 rounded-md p-3">
                 <p className="text-sm text-green-800 font-medium">✓ Bill Extracted Successfully</p>
+                {avgConfidence > 0 && (
+                    <p className="text-xs text-green-700 mt-1">
+                        Confidence: {avgConfidence}%
+                    </p>
+                )}
             </div>
+
+            {lowConfidenceFields.length > 0 && (
+                <div className="bg-yellow-50 border border-yellow-200 rounded-md p-3 flex gap-2">
+                    <AlertTriangle className="h-4 w-4 text-yellow-600 flex-shrink-0 mt-0.5" />
+                    <div className="text-xs text-yellow-800">
+                        <p className="font-medium">Low confidence detected:</p>
+                        <p>{lowConfidenceFields.map(([field]) => field).join(', ')}</p>
+                        <p className="mt-1">Please review these fields carefully.</p>
+                    </div>
+                </div>
+            )}
 
             <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2 text-sm">
@@ -155,11 +211,10 @@ export function ExtractionView() {
                     <div className="text-sm text-gray-600">{extractedBill.description}</div>
                 </div>
 
-                <Input
-                    label="Account Code (Required for Xero)"
+                <AccountCodeSelector
                     value={accountCode}
-                    onChange={(e) => setAccountCode(e.target.value)}
-                    placeholder="e.g., 400"
+                    onChange={setAccountCode}
+                    vendorName={extractedBill.contactName}
                 />
             </div>
 

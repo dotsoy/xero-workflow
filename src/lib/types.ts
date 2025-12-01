@@ -16,6 +16,9 @@ export interface XeroBill {
     createdAt: string;
     emailSubject?: string;
     emailFrom?: string;
+    confidence?: {
+        [key: string]: number;
+    };
 }
 
 // LLM Extraction Result
@@ -29,5 +32,7 @@ export interface ExtractionResult {
     currencyCode: string;
     taxAmount?: number;
     description: string;
-    confidence?: number;
+    confidence?: {
+        [key: string]: number; // 0-100 confidence score for each field
+    };
 }

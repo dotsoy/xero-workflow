@@ -19,18 +19,76 @@ export const llmSettings = {
 };
 
 const EXTRACTION_PROMPT = `You are an AI assistant that extracts billing information from emails.
-Extract the following fields from the email content:
-- contactName: The vendor/sender name
-- date: Invoice date (ISO format YYYY-MM-DD)
-- dueDate: Payment due date (ISO format YYYY-MM-DD, optional)
-- invoiceNumber: Invoice/bill number
-- reference: PO number or reference (optional)
-- total: Total amount (number only, no currency symbol)
-- currencyCode: Currency code (e.g., USD, CNY, AUD)
-- taxAmount: Tax amount if specified (optional)
+
+Extract the following fields from the email content and provide a confidence score (0-100) for each field:
+
+REQUIRED FIELDS:
+- contactName: The vendor/sender name (e.g., "Amazon Web Services", "Uber", "Adobe")
+- date: Invoice date in ISO format YYYY-MM-DD
+- invoiceNumber: Invoice/bill number (e.g., "INV-2024-001", "123456")
+- total: Total amount as a number (no currency symbols)
+- currencyCode: ISO currency code (USD, EUR, GBP, CNY, AUD, etc.)
 - description: Brief description of the service/product
 
-Return ONLY a valid JSON object with these fields. If a field is not found, omit it or set to null.`;
+OPTIONAL FIELDS:
+- dueDate: Payment due date in ISO format YYYY-MM-DD
+- reference: PO number or reference
+- taxAmount: Tax amount as a number
+
+EXAMPLES:
+
+Example 1 - AWS Invoice:
+Email: "Your AWS invoice for December 2024 is ready. Invoice #123456789 for $1,234.56 USD. Due date: Jan 15, 2025."
+Output:
+{
+  "contactName": "Amazon Web Services",
+  "date": "2024-12-01",
+  "invoiceNumber": "123456789",
+  "total": 1234.56,
+  "currencyCode": "USD",
+  "dueDate": "2025-01-15",
+  "description": "AWS cloud services - December 2024",
+  "confidence": {
+    "contactName": 100,
+    "date": 90,
+    "invoiceNumber": 100,
+    "total": 100,
+    "currencyCode": 100,
+    "dueDate": 100,
+    "description": 80
+  }
+}
+
+Example 2 - Generic Invoice:
+Email: "Invoice from Acme Corp. Invoice No: AC-2024-567. Amount: €500.00. Date: 2024-11-20."
+Output:
+{
+  "contactName": "Acme Corp",
+  "date": "2024-11-20",
+  "invoiceNumber": "AC-2024-567",
+  "total": 500.00,
+  "currencyCode": "EUR",
+  "description": "Services from Acme Corp",
+  "confidence": {
+    "contactName": 100,
+    "date": 100,
+    "invoiceNumber": 100,
+    "total": 100,
+    "currencyCode": 100,
+    "description": 60
+  }
+}
+
+INSTRUCTIONS:
+1. Return ONLY a valid JSON object with the extracted fields
+2. Include a "confidence" object with scores (0-100) for each extracted field
+3. If a field cannot be found, omit it from the response
+4. Use today's date if invoice date is unclear (but set low confidence)
+5. For contactName, extract the company/vendor name, not individual person names
+6. Ensure all amounts are numbers without currency symbols
+7. Description should be concise (max 100 characters)
+
+Return the JSON now:`;
 
 export async function extractBillData(emailContent: string): Promise<ExtractionResult> {
     const settings = await llmSettings.get();
