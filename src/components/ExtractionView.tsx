@@ -20,36 +20,57 @@ export function ExtractionView() {
 
     const extractMutation = useMutation({
         mutationFn: async () => {
+            console.log('[GmailToXero] [Extraction] Mutation started: attempting to extract bill from current email');
+
             // Get current Gmail tab
             const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            console.log('[GmailToXero] [Extraction] chrome.tabs.query result', tab);
 
-            if (!tab.id) throw new Error('No active tab');
+            if (!tab || !tab.id) {
+                console.error('[GmailToXero] [Extraction] No active tab found');
+                throw new Error('No active tab');
+            }
 
             // Extract email content using improved parser
             const gmailContent = await extractGmailContent(tab.id);
+            console.log('[GmailToXero] [Extraction] Gmail content extracted', {
+                hasBody: !!gmailContent.emailBody,
+                bodyLength: gmailContent.emailBody?.length || 0,
+                subjectPreview: gmailContent.subject?.slice(0, 80),
+                fromPreview: gmailContent.from?.slice(0, 80),
+                isThread: gmailContent.isThread
+            });
 
             // Validate extracted content
             const contentValidation = validateGmailContent(gmailContent);
+            console.log('[GmailToXero] [Extraction] Gmail content validation result', contentValidation);
             if (!contentValidation.valid) {
+                console.warn('[GmailToXero] [Extraction] Gmail content validation failed', contentValidation);
                 throw new Error(`Failed to extract email: ${contentValidation.errors.join(', ')}`);
             }
 
             if (gmailContent.isThread) {
+                console.log('[GmailToXero] [Extraction] Email thread detected, using most recent message');
                 showToast('info', 'Email thread detected. Extracting from most recent message.');
             }
 
             // Extract bill data using LLM
+            console.log('[GmailToXero] [Extraction] Calling extractBillData with email body length', gmailContent.emailBody.length);
             const extracted = await extractBillData(gmailContent.emailBody);
+            console.log('[GmailToXero] [Extraction] Raw extraction result from LLM', extracted);
 
             // Validate extraction
             const extractionValidation = validateExtraction(extracted);
+            console.log('[GmailToXero] [Extraction] Extraction validation result', extractionValidation);
             if (!extractionValidation.valid) {
+                console.warn('[GmailToXero] [Extraction] Extraction validation failed', extractionValidation);
                 throw new Error(`Extraction failed: ${extractionValidation.errors.map(e => e.message).join(', ')}`);
             }
 
             // Show warnings if any
             if (extractionValidation.warnings.length > 0) {
                 extractionValidation.warnings.forEach(w => {
+                    console.warn('[GmailToXero] [Extraction] Extraction warning', w);
                     showToast('warning', w.message, 5000);
                 });
             }
@@ -63,18 +84,25 @@ export function ExtractionView() {
                 emailFrom: gmailContent.from
             };
 
+            console.log('[GmailToXero] [Extraction] Final XeroBill object', bill);
+
             setExtractedBill(bill);
             showToast('success', 'Bill extracted successfully!');
             return bill;
         },
         onError: (error: Error) => {
+            console.error('[GmailToXero] [Extraction] Mutation error', error);
             showToast('error', error.message);
         }
     });
 
     const saveMutation = useMutation({
         mutationFn: async () => {
-            if (!extractedBill) return;
+            console.log('[GmailToXero] [SaveDraft] Save draft mutation triggered');
+            if (!extractedBill) {
+                console.warn('[GmailToXero] [SaveDraft] No extracted bill to save');
+                return;
+            }
 
             const billToSave = {
                 ...extractedBill,
@@ -84,24 +112,29 @@ export function ExtractionView() {
 
             // Validate before saving
             const validation = validateBill(billToSave);
+            console.log('[GmailToXero] [SaveDraft] Validation result', validation);
             if (!validation.valid) {
                 throw new Error(`Validation failed: ${validation.errors.map(e => e.message).join(', ')}`);
             }
 
             await storage.saveBill(billToSave);
+            console.log('[GmailToXero] [SaveDraft] Bill saved as draft in storage', billToSave);
             showToast('success', 'Bill saved as draft');
             return billToSave;
         },
         onSuccess: () => {
+            console.log('[GmailToXero] [SaveDraft] Save draft mutation succeeded, resetting UI state');
             setExtractedBill(null);
             setAccountCode('');
         },
         onError: (error: Error) => {
+            console.error('[GmailToXero] [SaveDraft] Error while saving draft', error);
             showToast('error', error.message);
         }
     });
 
     const handleExport = () => {
+        console.log('[GmailToXero] [Export] Export handler triggered');
         if (!extractedBill) return;
 
         const billToExport = {
@@ -112,6 +145,7 @@ export function ExtractionView() {
 
         // Validate before export
         const validation = validateBill(billToExport);
+        console.log('[GmailToXero] [Export] Validation result before export', validation);
         if (!validation.valid) {
             showToast('error', `Cannot export: ${validation.errors.map(e => e.message).join(', ')}`);
             return;
@@ -124,9 +158,11 @@ export function ExtractionView() {
         }
 
         const csv = generateXeroCSV([billToExport]);
+        console.log('[GmailToXero] [Export] Generated CSV for export', { invoiceNumber: billToExport.invoiceNumber });
         downloadCSV(csv, `xero-bill-${billToExport.invoiceNumber}.csv`);
 
         storage.saveBill(billToExport);
+        console.log('[GmailToXero] [Export] Bill saved as exported in storage', billToExport);
         showToast('success', 'CSV exported successfully!');
 
         setExtractedBill(null);

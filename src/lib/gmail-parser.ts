@@ -14,12 +14,17 @@ export interface GmailContent {
  * Extract email content using multiple fallback strategies
  */
 export async function extractGmailContent(tabId: number): Promise<GmailContent> {
+    console.log('[GmailToXero] [GmailParser] extractGmailContent called for tab', tabId);
+
     const result = await chrome.scripting.executeScript({
         target: { tabId },
         func: extractContentFromDOM
     });
 
+    console.log('[GmailToXero] [GmailParser] executeScript result', result);
+
     if (!result[0]?.result) {
+        console.error('[GmailToXero] [GmailParser] No result returned from content script', result);
         throw new Error('Failed to extract email content');
     }
 
@@ -30,6 +35,7 @@ export async function extractGmailContent(tabId: number): Promise<GmailContent> 
  * DOM extraction function (runs in Gmail page context)
  */
 function extractContentFromDOM(): GmailContent {
+    console.log('[GmailToXero] [GmailParser:DOM] extractContentFromDOM called');
     // Strategy 1: Try modern Gmail selectors
     let emailBody = document.querySelector('[data-message-id] .a3s')?.textContent || '';
     let subject = document.querySelector('h2.hP')?.textContent || '';
@@ -74,6 +80,15 @@ function extractContentFromDOM(): GmailContent {
     emailBody = cleanEmailBody(emailBody);
     subject = subject.trim();
     from = from.trim();
+
+    console.log('[GmailToXero] [GmailParser:DOM] Extraction raw result stats', {
+        emailBodyLength: emailBody?.length ?? 0,
+        subjectPreview: subject?.slice(0, 80),
+        fromPreview: from?.slice(0, 80),
+        date,
+        isThread,
+        messageCount
+    });
 
     return {
         emailBody,
@@ -128,8 +143,23 @@ export function validateGmailContent(content: GmailContent): { valid: boolean; e
         errors.push('Sender email is missing');
     }
 
-    return {
+    const result = {
         valid: errors.length === 0,
         errors
     };
+
+    if (result.valid) {
+        console.log('[GmailToXero] [GmailParser] Gmail content validation passed');
+    } else {
+        console.warn('[GmailToXero] [GmailParser] Gmail content validation failed', {
+            errors,
+            summary: {
+                emailBodyLength: content.emailBody?.length ?? 0,
+                subjectPreview: content.subject?.slice(0, 80),
+                fromPreview: content.from?.slice(0, 80)
+            }
+        });
+    }
+
+    return result;
 }

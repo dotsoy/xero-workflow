@@ -49,6 +49,7 @@ export async function validateOpenRouterApiKey(
     model: string = 'x-ai/grok-4.1-fast:free'
 ): Promise<ApiKeyValidationResult> {
     try {
+        console.log('[GmailToXero] [LLM] Validating OpenRouter API key', { model });
         const openrouter = createOpenRouterClient(apiKey);
 
         // 使用流式请求获取 usage 信息
@@ -81,6 +82,12 @@ export async function validateOpenRouterApiKey(
             }
         }
 
+        console.log('[GmailToXero] [LLM] OpenRouter API key validation succeeded', {
+            model,
+            hasResponse: !!responseContent,
+            usage
+        });
+
         return {
             valid: true,
             response: responseContent,
@@ -89,6 +96,8 @@ export async function validateOpenRouterApiKey(
         };
     } catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+
+        console.error('[GmailToXero] [LLM] OpenRouter API key validation failed', errorMessage);
 
         if (errorMessage.includes('401')) {
             return { valid: false, error: 'API Key 无效或已过期' };
@@ -184,16 +193,25 @@ export async function extractBillData(emailContent: string): Promise<ExtractionR
         throw new Error('LLM API key not configured. Please set it in the extension settings.');
     }
 
+    console.log('[GmailToXero] [LLM] extractBillData called', {
+        provider: settings.provider,
+        model: settings.model
+    });
+
     if (settings.provider === 'openai') {
+        console.log('[GmailToXero] [LLM] Using OpenAI provider');
         return extractWithOpenAI(emailContent, settings.apiKey);
     } else if (settings.provider === 'openrouter') {
+        console.log('[GmailToXero] [LLM] Using OpenRouter provider');
         return extractWithOpenRouter(emailContent, settings.apiKey, settings.model);
     } else {
+        console.log('[GmailToXero] [LLM] Using Gemini provider');
         return extractWithGemini(emailContent, settings.apiKey);
     }
 }
 
 async function extractWithOpenAI(content: string, apiKey: string): Promise<ExtractionResult> {
+    console.log('[GmailToXero] [LLM] Calling OpenAI chat.completions API');
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -212,6 +230,7 @@ async function extractWithOpenAI(content: string, apiKey: string): Promise<Extra
     });
 
     if (!response.ok) {
+        console.error('[GmailToXero] [LLM] OpenAI API error', response.status, response.statusText);
         throw new Error(`OpenAI API error: ${response.statusText}`);
     }
 
@@ -220,6 +239,7 @@ async function extractWithOpenAI(content: string, apiKey: string): Promise<Extra
 }
 
 async function extractWithGemini(content: string, apiKey: string): Promise<ExtractionResult> {
+    console.log('[GmailToXero] [LLM] Calling Gemini generateContent API');
     const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
         {
@@ -242,6 +262,7 @@ async function extractWithGemini(content: string, apiKey: string): Promise<Extra
     );
 
     if (!response.ok) {
+        console.error('[GmailToXero] [LLM] Gemini API error', response.status, response.statusText);
         throw new Error(`Gemini API error: ${response.statusText}`);
     }
 
@@ -256,20 +277,24 @@ async function extractWithGemini(content: string, apiKey: string): Promise<Extra
 function parseJsonResponse(responseContent: string): ExtractionResult {
     // 尝试从响应中提取 JSON
     try {
+        console.log('[GmailToXero] [LLM] parseJsonResponse called, attempting direct JSON.parse. Raw length:', responseContent.length);
         // 首先尝试直接解析
         return JSON.parse(responseContent);
     } catch {
         // 尝试从 markdown code block 中提取 JSON
         const jsonMatch = responseContent.match(/```(?:json)?\s*([\s\S]*?)```/);
         if (jsonMatch) {
+            console.log('[GmailToXero] [LLM] Parsing JSON from markdown code block');
             return JSON.parse(jsonMatch[1].trim());
         }
         // 尝试找到第一个 { 和最后一个 } 之间的内容
         const start = responseContent.indexOf('{');
         const end = responseContent.lastIndexOf('}');
         if (start !== -1 && end !== -1) {
+            console.log('[GmailToXero] [LLM] Parsing JSON from first/last curly braces region');
             return JSON.parse(responseContent.slice(start, end + 1));
         }
+        console.error('[GmailToXero] [LLM] Failed to parse JSON from LLM response. First 1000 chars:', responseContent.slice(0, 1000));
         throw new Error('无法解析模型返回的 JSON 数据');
     }
 }
@@ -285,26 +310,44 @@ async function extractWithOpenRouter(
     const selectedModel = model || 'x-ai/grok-4.1-fast:free';
     const openrouter = createOpenRouterClient(apiKey);
 
-    // 使用流式请求
-    const stream = await openrouter.chat.send({
+    console.log('[GmailToXero] [LLM] extractWithOpenRouter called', {
         model: selectedModel,
-        messages: [
-            { role: 'system', content: EXTRACTION_PROMPT },
-            { role: 'user', content: `Please extract billing information from the following email and return ONLY a valid JSON object, no other text:\n\n${content}` }
-        ],
-        stream: true,
-        streamOptions: {
-            includeUsage: true
-        }
+        contentLength: content.length
     });
 
-    let responseContent = '';
-    for await (const chunk of stream) {
-        const chunkContent = chunk.choices[0]?.delta?.content;
-        if (chunkContent) {
-            responseContent += chunkContent;
-        }
-    }
+    try {
+        // 使用流式请求
+        const stream = await openrouter.chat.send({
+            model: selectedModel,
+            messages: [
+                { role: 'system', content: EXTRACTION_PROMPT },
+                {
+                    role: 'user',
+                    content: `Please extract billing information from the following email and return ONLY a valid JSON object, no other text:\n\n${content}`
+                }
+            ],
+            stream: true,
+            streamOptions: {
+                includeUsage: true
+            }
+        });
 
-    return parseJsonResponse(responseContent);
+        let responseContent = '';
+        for await (const chunk of stream) {
+            const chunkContent = chunk.choices[0]?.delta?.content;
+            if (chunkContent) {
+                responseContent += chunkContent;
+            }
+
+            if (chunk.usage) {
+                console.log('[GmailToXero] [LLM] OpenRouter usage for extraction', chunk.usage);
+            }
+        }
+
+        console.log('[GmailToXero] [LLM] OpenRouter response received, length:', responseContent.length);
+        return parseJsonResponse(responseContent);
+    } catch (error) {
+        console.error('[GmailToXero] [LLM] OpenRouter extraction failed', error);
+        throw error;
+    }
 }

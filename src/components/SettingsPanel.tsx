@@ -30,9 +30,15 @@ export function SettingsPanel() {
 
     const saveMutation = useMutation({
         mutationFn: async (settings: LLMSettings) => {
-            await llmSettings.set(settings);
+			console.log('[GmailToXero] [Settings] Saving LLM settings to chrome.storage', {
+				provider: settings.provider,
+				hasApiKey: !!settings.apiKey,
+				model: settings.model
+			});
+			await llmSettings.set(settings);
         },
         onSuccess: () => {
+			console.log('[GmailToXero] [Settings] Settings saved successfully, resetting local state');
             queryClient.invalidateQueries({ queryKey: ['llm-settings'] });
             setIsOpen(false);
             setApiKey('');
@@ -42,17 +48,21 @@ export function SettingsPanel() {
     });
 
     const handleSave = async () => {
+		console.log('[GmailToXero] [Settings] handleSave called', { provider, model, hasApiKey: !!apiKey.trim() });
         if (!apiKey.trim()) return;
 
         // Validate OpenRouter API key before saving
         if (provider === 'openrouter') {
+			console.log('[GmailToXero] [Settings] Provider is OpenRouter, starting API key validation');
             setValidationStatus('validating');
             setValidationError('');
             setValidationResult(null);
 
-            const result = await validateOpenRouterApiKey(apiKey, model);
+			const result = await validateOpenRouterApiKey(apiKey, model);
+			console.log('[GmailToXero] [Settings] OpenRouter API key validation result', result);
 
             if (!result.valid) {
+				console.warn('[GmailToXero] [Settings] OpenRouter API key validation failed');
                 setValidationStatus('error');
                 setValidationError(result.error || '验证失败');
                 setValidationResult(result);
@@ -64,6 +74,7 @@ export function SettingsPanel() {
 
             // 延迟保存，让用户看到验证结果
             setTimeout(() => {
+				console.log('[GmailToXero] [Settings] Validation succeeded, saving OpenRouter settings after delay');
                 const settings: LLMSettings = { provider, apiKey, model };
                 saveMutation.mutate(settings);
             }, 1500);
