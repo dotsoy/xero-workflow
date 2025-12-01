@@ -4,7 +4,8 @@ const SETTINGS_KEY = 'llm_settings';
 
 export interface LLMSettings {
     apiKey: string;
-    provider: 'openai' | 'gemini';
+    provider: 'openai' | 'gemini' | 'openrouter';
+    model?: string; // Optional: for OpenRouter model selection
 }
 
 export const llmSettings = {
@@ -17,6 +18,81 @@ export const llmSettings = {
         await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
     }
 };
+
+export interface ApiKeyValidationResult {
+    valid: boolean;
+    error?: string;
+    response?: string;  // Model's response content
+    model?: string;     // Model used
+    usage?: {
+        promptTokens: number;
+        completionTokens: number;
+        totalTokens: number;
+    };
+}
+
+/**
+ * Validate OpenRouter API key by making a simple API call
+ */
+export async function validateOpenRouterApiKey(
+    apiKey: string,
+    model: string = 'x-ai/grok-4.1-fast:free'
+): Promise<ApiKeyValidationResult> {
+    try {
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${apiKey}`,
+                'HTTP-Referer': typeof chrome !== 'undefined' && chrome.runtime ? chrome.runtime.getURL('') : '',
+                'X-Title': 'Gmail to Xero Extractor'
+            },
+            body: JSON.stringify({
+                model: model,
+                messages: [
+                    { role: 'user', content: '请用中文简单回复"验证成功"' }
+                ],
+                max_tokens: 50
+            })
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            const messageContent = data.choices?.[0]?.message?.content || '';
+            const usedModel = data.model || model;
+            const usage = data.usage;
+
+            return {
+                valid: true,
+                response: messageContent,
+                model: usedModel,
+                usage: usage ? {
+                    promptTokens: usage.prompt_tokens || 0,
+                    completionTokens: usage.completion_tokens || 0,
+                    totalTokens: usage.total_tokens || 0
+                } : undefined
+            };
+        }
+
+        const errorData = await response.json().catch(() => ({}));
+        const errorMessage = errorData.error?.message || response.statusText || 'Unknown error';
+
+        if (response.status === 401) {
+            return { valid: false, error: 'API Key 无效或已过期' };
+        } else if (response.status === 402) {
+            return { valid: false, error: '账户余额不足' };
+        } else if (response.status === 429) {
+            return { valid: false, error: '请求过于频繁，请稍后再试' };
+        } else {
+            return { valid: false, error: `验证失败: ${errorMessage}` };
+        }
+    } catch (error) {
+        return {
+            valid: false,
+            error: `网络错误: ${error instanceof Error ? error.message : 'Unknown error'}`
+        };
+    }
+}
 
 const EXTRACTION_PROMPT = `You are an AI assistant that extracts billing information from emails.
 
@@ -99,6 +175,8 @@ export async function extractBillData(emailContent: string): Promise<ExtractionR
 
     if (settings.provider === 'openai') {
         return extractWithOpenAI(emailContent, settings.apiKey);
+    } else if (settings.provider === 'openrouter') {
+        return extractWithOpenRouter(emailContent, settings.apiKey, settings.model);
     } else {
         return extractWithGemini(emailContent, settings.apiKey);
     }
@@ -159,4 +237,40 @@ async function extractWithGemini(content: string, apiKey: string): Promise<Extra
     const data = await response.json();
     const text = data.candidates[0].content.parts[0].text;
     return JSON.parse(text);
+}
+
+async function extractWithOpenRouter(
+    content: string,
+    apiKey: string,
+    model?: string
+): Promise<ExtractionResult> {
+    // Default to a good general-purpose model if not specified
+    const selectedModel = model || 'anthropic/claude-3.5-sonnet';
+
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`,
+            'HTTP-Referer': chrome.runtime.getURL(''), // Optional: for OpenRouter analytics
+            'X-Title': 'Gmail to Xero Extractor' // Optional: for OpenRouter analytics
+        },
+        body: JSON.stringify({
+            model: selectedModel,
+            messages: [
+                { role: 'system', content: EXTRACTION_PROMPT },
+                { role: 'user', content: content }
+            ],
+            response_format: { type: 'json_object' },
+            temperature: 0
+        })
+    });
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`OpenRouter API error: ${response.statusText}. ${JSON.stringify(errorData)}`);
+    }
+
+    const data = await response.json();
+    return JSON.parse(data.choices[0].message.content);
 }

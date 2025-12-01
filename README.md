@@ -4,11 +4,11 @@ A Chrome Extension that extracts billing information from Gmail emails using AI 
 
 ## Features
 
-- 🤖 **AI-Powered Extraction**: Uses OpenAI or Gemini to extract bill data from emails
+- 🤖 **AI-Powered Extraction**: Uses OpenRouter, OpenAI, or Gemini to extract bill data from emails
 - 📊 **Export History**: View and manage all extracted bills with TanStack Table
 - 💾 **Local Storage**: All data stored securely in browser
 - 📥 **CSV Export**: Generate Xero-compatible CSV files
-- ⚙️ **Configurable**: Choose between OpenAI or Gemini LLM providers
+- ⚙️ **Configurable**: Choose between OpenRouter (with multiple models), OpenAI, or Gemini LLM providers
 
 ## Tech Stack
 
@@ -41,8 +41,12 @@ A Chrome Extension that extracts billing information from Gmail emails using AI 
 1. **Configure LLM**:
    - Click extension icon in Gmail
    - Open Settings
-   - Select provider (Gemini/OpenAI)
+   - Select provider (OpenRouter/Gemini/OpenAI)
+   - If using OpenRouter, select your preferred model
    - Enter API key
+     - OpenRouter: Get from [openrouter.ai/keys](https://openrouter.ai/keys)
+     - OpenAI: Get from [platform.openai.com](https://platform.openai.com/api-keys)
+     - Gemini: Get from [Google AI Studio](https://makersuite.google.com/app/apikey)
 
 2. **Extract Bills**:
    - Open an invoice email in Gmail

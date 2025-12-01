@@ -7,10 +7,14 @@
         "activeTab",
         "scripting",
         "storage",
-        "identity"
+        "identity",
+        "sidePanel"
     ],
     "host_permissions": [
-        "https://mail.google.com/*"
+        "https://mail.google.com/*",
+        "https://openrouter.ai/*",
+        "https://api.openai.com/*",
+        "https://generativelanguage.googleapis.com/*"
     ],
     "action": {
         "default_title": "Extract to Xero"
