@@ -176,13 +176,14 @@ Output:
 }
 
 INSTRUCTIONS:
-1. Return ONLY a valid JSON object with the extracted fields
-2. Include a "confidence" object with scores (0-100) for each extracted field
-3. If a field cannot be found, omit it from the response
-4. Use today's date if invoice date is unclear (but set low confidence)
-5. For contactName, extract the company/vendor name, not individual person names
-6. Ensure all amounts are numbers without currency symbols
-7. Description should be concise (max 100 characters)
+1. Return ONLY a valid JSON object with the extracted fields, no extra text.
+2. Include a "confidence" object with scores (0-100) for each extracted field.
+3. For OPTIONAL fields, if a field cannot be found, omit it from the response.
+4. For REQUIRED fields (contactName, date, invoiceNumber, total, currencyCode, description), you MUST always provide a value. If you are unsure, make your best guess from context and set a low confidence (e.g. 20-40).
+5. Use today's date if invoice date is unclear (but set low confidence).
+6. For contactName, extract the company/vendor name, not individual person names.
+7. Ensure all amounts are numbers without currency symbols (e.g. 1234.56, not "1,234.56 USD").
+8. Description should be concise (max 100 characters).
 
 Return the JSON now:`;
 
@@ -234,8 +235,8 @@ async function extractWithOpenAI(content: string, apiKey: string): Promise<Extra
         throw new Error(`OpenAI API error: ${response.statusText}`);
     }
 
-    const data = await response.json();
-    return JSON.parse(data.choices[0].message.content);
+	    const data = await response.json();
+	    return normalizeExtractionResult(JSON.parse(data.choices[0].message.content));
 }
 
 async function extractWithGemini(content: string, apiKey: string): Promise<ExtractionResult> {
@@ -266,9 +267,9 @@ async function extractWithGemini(content: string, apiKey: string): Promise<Extra
         throw new Error(`Gemini API error: ${response.statusText}`);
     }
 
-    const data = await response.json();
-    const text = data.candidates[0].content.parts[0].text;
-    return JSON.parse(text);
+	    const data = await response.json();
+	    const text = data.candidates[0].content.parts[0].text;
+	    return normalizeExtractionResult(JSON.parse(text));
 }
 
 /**
@@ -297,6 +298,36 @@ function parseJsonResponse(responseContent: string): ExtractionResult {
         console.error('[GmailToXero] [LLM] Failed to parse JSON from LLM response. First 1000 chars:', responseContent.slice(0, 1000));
         throw new Error('无法解析模型返回的 JSON 数据');
     }
+}
+
+/**
+ * Normalize LLM extraction result to ensure correct types and formats
+ */
+function normalizeExtractionResult(raw: any): ExtractionResult {
+	    const result: any = { ...raw };
+
+	    const normalizeNumber = (value: any): number | undefined => {
+	        if (value === undefined || value === null) return undefined;
+	        if (typeof value === 'number') return value;
+	        const numeric = parseFloat(String(value).replace(/[^0-9.-]/g, ''));
+	        return isNaN(numeric) ? undefined : numeric;
+	    };
+
+	    const total = normalizeNumber(result.total);
+	    if (total !== undefined) {
+	        result.total = total;
+	    }
+
+	    const taxAmount = normalizeNumber(result.taxAmount);
+	    if (taxAmount !== undefined) {
+	        result.taxAmount = taxAmount;
+	    }
+
+	    if (result.currencyCode) {
+	        result.currencyCode = String(result.currencyCode).toUpperCase();
+	    }
+
+	    return result as ExtractionResult;
 }
 
 /**
@@ -344,8 +375,8 @@ async function extractWithOpenRouter(
             }
         }
 
-        console.log('[GmailToXero] [LLM] OpenRouter response received, length:', responseContent.length);
-        return parseJsonResponse(responseContent);
+	        console.log('[GmailToXero] [LLM] OpenRouter response received, length:', responseContent.length);
+	        return normalizeExtractionResult(parseJsonResponse(responseContent));
     } catch (error) {
         console.error('[GmailToXero] [LLM] OpenRouter extraction failed', error);
         throw error;
