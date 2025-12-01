@@ -1,0 +1,46 @@
+{
+    "manifest_version": 3,
+    "name": "Gmail to Xero Extractor",
+    "version": "1.0.0",
+    "description": "Extract billing data from Gmail and export to Xero CSV.",
+    "permissions": [
+        "activeTab",
+        "scripting",
+        "storage",
+        "identity"
+    ],
+    "host_permissions": [
+        "https://mail.google.com/*"
+    ],
+    "action": {
+        "default_title": "Extract to Xero"
+    },
+    "background": {
+        "service_worker": "src/background/index.ts",
+        "type": "module"
+    },
+    "content_scripts": [
+        {
+            "matches": [
+                "https://mail.google.com/*"
+            ],
+            "js": [
+                "src/content/index.ts"
+            ],
+            "run_at": "document_idle"
+        }
+    ],
+    "side_panel": {
+        "default_path": "src/sidepanel/index.html"
+    },
+    "web_accessible_resources": [
+        {
+            "resources": [
+                "src/dashboard/index.html"
+            ],
+            "matches": [
+                "<all_urls>"
+            ]
+        }
+    ]
+}
