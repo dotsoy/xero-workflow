@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { FileText, AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/components/ui/Toast';
@@ -10,8 +10,8 @@ import { validateExtraction } from '@/lib/validation';
 import { formatCurrency } from '@/lib/utils';
 import type { ExtractionResult } from '@/lib/types';
 
-export function ExtractionView() {
-	    const [extractedBill, setExtractedBill] = useState<ExtractionResult | null>(null);
+	export function ExtractionView() {
+		    const [extractedBill, setExtractedBill] = useState<ExtractionResult | null>(null);
     const { showToast } = useToast();
 
     const extractMutation = useMutation({
@@ -83,6 +83,12 @@ export function ExtractionView() {
         }
     });
 
+	    // 组件加载时自动从当前 Gmail 邮件解析账单，无需用户点击按钮
+	    useEffect(() => {
+	        extractMutation.mutate();
+	        // eslint-disable-next-line react-hooks/exhaustive-deps
+	    }, []);
+
     if (extractMutation.isPending) {
         return (
             <div className="p-8">
@@ -97,13 +103,9 @@ export function ExtractionView() {
     if (!extractedBill) {
         return (
             <div className="p-4">
-                <Button onClick={() => extractMutation.mutate()} className="w-full">
-                    <FileText className="h-4 w-4 mr-2" />
-                    Extract Bill from Current Email
-                </Button>
-                <p className="text-xs text-gray-500 mt-2 text-center">
-                    Open an invoice email in Gmail, then click to extract
-                </p>
+	                <p className="text-sm text-gray-600 text-center">
+	                    正在尝试从当前 Gmail 邮件解析账单字段，请确保已经打开一封账单邮件。
+	                </p>
             </div>
         );
     }
@@ -139,38 +141,28 @@ export function ExtractionView() {
                 </div>
             )}
 
-	            <div className="space-y-3">
-	                <div className="grid grid-cols-2 gap-2 text-sm">
-	                    <div className="font-medium text-gray-700">Vendor:</div>
-	                    <div>{extractedBill.contactName}</div>
+		            <div className="space-y-3">
+		                <div className="grid grid-cols-2 gap-2 text-sm">
+		                    <div className="font-medium text-gray-700">Vendor:</div>
+		                    <div>{extractedBill.contactName}</div>
 
-	                    <div className="font-medium text-gray-700">Invoice #:</div>
-	                    <div>{extractedBill.invoiceNumber}</div>
+		                    <div className="font-medium text-gray-700">Invoice #:</div>
+		                    <div>{extractedBill.invoiceNumber}</div>
 
-	                    <div className="font-medium text-gray-700">Date:</div>
-	                    <div>{extractedBill.date}</div>
+		                    <div className="font-medium text-gray-700">Date:</div>
+		                    <div>{extractedBill.date}</div>
 
-	                    <div className="font-medium text-gray-700">Amount:</div>
-	                    <div className="font-semibold">
-	                        {formatCurrency(extractedBill.total, extractedBill.currencyCode)}
-	                    </div>
-	                </div>
+		                    <div className="font-medium text-gray-700">Amount:</div>
+		                    <div className="font-semibold">
+		                        {formatCurrency(extractedBill.total, extractedBill.currencyCode)}
+		                    </div>
+		                </div>
 
-	                <div>
-	                    <div className="font-medium text-gray-700 text-sm mb-1">Description:</div>
-	                    <div className="text-sm text-gray-600">{extractedBill.description}</div>
-	                </div>
-	            </div>
-
-	            <div className="flex gap-2">
-	                <Button
-	                    onClick={() => extractMutation.mutate()}
-	                    className="flex-1"
-	                >
-	                    <FileText className="h-4 w-4 mr-2" />
-	                    Re-extract from Current Email
-	                </Button>
-	            </div>
+		                <div>
+		                    <div className="font-medium text-gray-700 text-sm mb-1">Description:</div>
+		                    <div className="text-sm text-gray-600">{extractedBill.description}</div>
+		                </div>
+		            </div>
         </div>
     );
 }
