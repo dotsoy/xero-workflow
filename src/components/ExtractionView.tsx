@@ -5,14 +5,16 @@ import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/components/ui/Toast';
 import { extractGmailContent, validateGmailContent } from '@/lib/gmail-parser';
+import type { GmailContent } from '@/lib/gmail-parser';
 import { extractBillData } from '@/lib/llm';
 import { validateExtraction } from '@/lib/validation';
 import { formatCurrency } from '@/lib/utils';
 import type { ExtractionResult } from '@/lib/types';
 
-	export function ExtractionView() {
-		    const [extractedBill, setExtractedBill] = useState<ExtractionResult | null>(null);
-    const { showToast } = useToast();
+export function ExtractionView() {
+	    const [extractedBill, setExtractedBill] = useState<ExtractionResult | null>(null);
+	    const [gmailContent, setGmailContent] = useState<GmailContent | null>(null);
+	    const { showToast } = useToast();
 
     const extractMutation = useMutation({
         mutationFn: async () => {
@@ -63,7 +65,7 @@ import type { ExtractionResult } from '@/lib/types';
                 throw new Error(`Extraction failed: ${extractionValidation.errors.map(e => e.message).join(', ')}`);
             }
 
-            // Show warnings if any
+	            // Show warnings if any
             if (extractionValidation.warnings.length > 0) {
                 extractionValidation.warnings.forEach(w => {
                     console.warn('[GmailToXero] [Extraction] Extraction warning', w);
@@ -73,6 +75,7 @@ import type { ExtractionResult } from '@/lib/types';
 
 	            console.log('[GmailToXero] [Extraction] Final extraction result (normalized)', extracted);
 
+	            setGmailContent(gmailContent);
 	            setExtractedBill(extracted);
             showToast('success', 'Bill extracted successfully!');
 	            return extracted;
@@ -100,24 +103,55 @@ import type { ExtractionResult } from '@/lib/types';
         );
     }
 
-    if (!extractedBill) {
-        return (
-            <div className="p-4">
+	    if (!extractedBill) {
+	        return (
+	            <div className="p-4">
 	                <p className="text-sm text-gray-600 text-center">
 	                    正在尝试从当前 Gmail 邮件解析账单字段，请确保已经打开一封账单邮件。
 	                </p>
-            </div>
-        );
-    }
+	            </div>
+	        );
+	    }
 
     // Calculate average confidence
     const avgConfidence = extractedBill.confidence
         ? Math.round(Object.values(extractedBill.confidence).reduce((a: number, b: number) => a + b, 0) / Object.keys(extractedBill.confidence).length)
         : 0;
 
-    const lowConfidenceFields = extractedBill.confidence
-        ? Object.entries(extractedBill.confidence).filter(([_, score]) => (score as number) < 70)
-        : [];
+	    const lowConfidenceFields = extractedBill.confidence
+	        ? Object.entries(extractedBill.confidence).filter(([_, score]) => (score as number) < 70)
+	        : [];
+
+	    // Xero CSV 字段预览（单行），包含你提供的所有列
+	    const csvPreviewFields = [
+	        { label: '*ContactName', value: extractedBill.contactName },
+	        { label: 'EmailAddress', value: gmailContent?.from ?? '' },
+	        { label: 'POAddressLine1', value: '' },
+	        { label: 'POAddressLine2', value: '' },
+	        { label: 'POAddressLine3', value: '' },
+	        { label: 'POAddressLine4', value: '' },
+	        { label: 'POCity', value: '' },
+	        { label: 'PORegion', value: '' },
+	        { label: 'POPostalCode', value: '' },
+	        { label: 'POCountry', value: '' },
+	        { label: '*InvoiceNumber', value: extractedBill.invoiceNumber },
+	        { label: '*InvoiceDate', value: extractedBill.date },
+	        { label: '*DueDate', value: extractedBill.dueDate ?? '' },
+	        { label: 'Total', value: extractedBill.total.toFixed(2) },
+	        { label: 'InventoryItemCode', value: '' },
+	        { label: 'Description', value: extractedBill.description },
+	        // 这里先假设只有一行明细：Quantity=1, UnitAmount=Total
+	        { label: '*Quantity', value: '1' },
+	        { label: '*UnitAmount', value: extractedBill.total.toFixed(2) },
+	        { label: '*AccountCode', value: '' },
+	        { label: '*TaxType', value: '' },
+	        { label: 'TaxAmount', value: extractedBill.taxAmount != null ? extractedBill.taxAmount.toFixed(2) : '' },
+	        { label: 'TrackingName1', value: '' },
+	        { label: 'TrackingOption1', value: '' },
+	        { label: 'TrackingName2', value: '' },
+	        { label: 'TrackingOption2', value: '' },
+	        { label: 'Currency', value: extractedBill.currencyCode },
+	    ];
 
     return (
         <div className="p-4 space-y-4">
@@ -141,6 +175,7 @@ import type { ExtractionResult } from '@/lib/types';
                 </div>
             )}
 
+		            {/*  */}
 		            <div className="space-y-3">
 		                <div className="grid grid-cols-2 gap-2 text-sm">
 		                    <div className="font-medium text-gray-700">Vendor:</div>
@@ -161,6 +196,23 @@ import type { ExtractionResult } from '@/lib/types';
 		                <div>
 		                    <div className="font-medium text-gray-700 text-sm mb-1">Description:</div>
 		                    <div className="text-sm text-gray-600">{extractedBill.description}</div>
+		                </div>
+		            </div>
+
+		            {/* Xero CSV  */}
+		            <div className="border-t border-gray-200 pt-3 mt-2">
+		                <div className="font-medium text-gray-700 text-sm mb-2">Xero CSV </div>
+		                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+		                    {csvPreviewFields.map(field => (
+		                        <div key={field.label} className="flex justify-between gap-2">
+		                            <span className="text-gray-600 whitespace-nowrap mr-2">
+		                                {field.label}
+		                            </span>
+		                            <span className="text-gray-900 text-right break-all flex-1">
+		                                {field.value || ''}
+		                            </span>
+		                        </div>
+		                    ))}
 		                </div>
 		            </div>
         </div>
