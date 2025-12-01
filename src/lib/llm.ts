@@ -1,4 +1,5 @@
 import type { ExtractionResult } from './types';
+import { OpenRouter } from '@openrouter/sdk';
 
 const SETTINGS_KEY = 'llm_settings';
 
@@ -32,64 +33,74 @@ export interface ApiKeyValidationResult {
 }
 
 /**
- * Validate OpenRouter API key by making a simple API call
+ * Create OpenRouter client instance
+ */
+function createOpenRouterClient(apiKey: string): OpenRouter {
+    return new OpenRouter({
+        apiKey
+    });
+}
+
+/**
+ * Validate OpenRouter API key by making a simple API call using official SDK
  */
 export async function validateOpenRouterApiKey(
     apiKey: string,
     model: string = 'x-ai/grok-4.1-fast:free'
 ): Promise<ApiKeyValidationResult> {
     try {
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`,
-                'HTTP-Referer': typeof chrome !== 'undefined' && chrome.runtime ? chrome.runtime.getURL('') : '',
-                'X-Title': 'Gmail to Xero Extractor'
-            },
-            body: JSON.stringify({
-                model: model,
-                messages: [
-                    { role: 'user', content: '请用中文简单回复"验证成功"' }
-                ],
-                max_tokens: 50
-            })
+        const openrouter = createOpenRouterClient(apiKey);
+
+        // 使用流式请求获取 usage 信息
+        const stream = await openrouter.chat.send({
+            model,
+            messages: [
+                { role: 'user', content: '请用中文简单回复"验证成功"' }
+            ],
+            stream: true,
+            streamOptions: {
+                includeUsage: true
+            }
         });
 
-        if (response.ok) {
-            const data = await response.json();
-            const messageContent = data.choices?.[0]?.message?.content || '';
-            const usedModel = data.model || model;
-            const usage = data.usage;
+        let responseContent = '';
+        let usage: { promptTokens: number; completionTokens: number; totalTokens: number } | undefined;
 
-            return {
-                valid: true,
-                response: messageContent,
-                model: usedModel,
-                usage: usage ? {
-                    promptTokens: usage.prompt_tokens || 0,
-                    completionTokens: usage.completion_tokens || 0,
-                    totalTokens: usage.total_tokens || 0
-                } : undefined
-            };
+        for await (const chunk of stream) {
+            const content = chunk.choices[0]?.delta?.content;
+            if (content) {
+                responseContent += content;
+            }
+            // Usage 信息在最后一个 chunk 中
+            if (chunk.usage) {
+                usage = {
+                    promptTokens: chunk.usage.prompt_tokens || 0,
+                    completionTokens: chunk.usage.completion_tokens || 0,
+                    totalTokens: chunk.usage.total_tokens || 0
+                };
+            }
         }
 
-        const errorData = await response.json().catch(() => ({}));
-        const errorMessage = errorData.error?.message || response.statusText || 'Unknown error';
-
-        if (response.status === 401) {
-            return { valid: false, error: 'API Key 无效或已过期' };
-        } else if (response.status === 402) {
-            return { valid: false, error: '账户余额不足' };
-        } else if (response.status === 429) {
-            return { valid: false, error: '请求过于频繁，请稍后再试' };
-        } else {
-            return { valid: false, error: `验证失败: ${errorMessage}` };
-        }
+        return {
+            valid: true,
+            response: responseContent,
+            model,
+            usage
+        };
     } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+
+        if (errorMessage.includes('401')) {
+            return { valid: false, error: 'API Key 无效或已过期' };
+        } else if (errorMessage.includes('402')) {
+            return { valid: false, error: '账户余额不足' };
+        } else if (errorMessage.includes('429')) {
+            return { valid: false, error: '请求过于频繁，请稍后再试' };
+        }
+
         return {
             valid: false,
-            error: `网络错误: ${error instanceof Error ? error.message : 'Unknown error'}`
+            error: `验证失败: ${errorMessage}`
         };
     }
 }
@@ -239,40 +250,10 @@ async function extractWithGemini(content: string, apiKey: string): Promise<Extra
     return JSON.parse(text);
 }
 
-async function extractWithOpenRouter(
-    content: string,
-    apiKey: string,
-    model?: string
-): Promise<ExtractionResult> {
-    // Default to free model
-    const selectedModel = model || 'x-ai/grok-4.1-fast:free';
-
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`,
-            'HTTP-Referer': chrome.runtime.getURL(''), // Optional: for OpenRouter analytics
-            'X-Title': 'Gmail to Xero Extractor' // Optional: for OpenRouter analytics
-        },
-        body: JSON.stringify({
-            model: selectedModel,
-            messages: [
-                { role: 'system', content: EXTRACTION_PROMPT },
-                { role: 'user', content: `Please extract billing information from the following email and return ONLY a valid JSON object, no other text:\n\n${content}` }
-            ],
-            temperature: 0
-        })
-    });
-
-    if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(`OpenRouter API error: ${response.statusText}. ${JSON.stringify(errorData)}`);
-    }
-
-    const data = await response.json();
-    const responseContent = data.choices[0].message.content;
-
+/**
+ * Parse JSON from LLM response, handling various formats
+ */
+function parseJsonResponse(responseContent: string): ExtractionResult {
     // 尝试从响应中提取 JSON
     try {
         // 首先尝试直接解析
@@ -291,4 +272,39 @@ async function extractWithOpenRouter(
         }
         throw new Error('无法解析模型返回的 JSON 数据');
     }
+}
+
+/**
+ * Extract bill data using OpenRouter SDK with streaming
+ */
+async function extractWithOpenRouter(
+    content: string,
+    apiKey: string,
+    model?: string
+): Promise<ExtractionResult> {
+    const selectedModel = model || 'x-ai/grok-4.1-fast:free';
+    const openrouter = createOpenRouterClient(apiKey);
+
+    // 使用流式请求
+    const stream = await openrouter.chat.send({
+        model: selectedModel,
+        messages: [
+            { role: 'system', content: EXTRACTION_PROMPT },
+            { role: 'user', content: `Please extract billing information from the following email and return ONLY a valid JSON object, no other text:\n\n${content}` }
+        ],
+        stream: true,
+        streamOptions: {
+            includeUsage: true
+        }
+    });
+
+    let responseContent = '';
+    for await (const chunk of stream) {
+        const chunkContent = chunk.choices[0]?.delta?.content;
+        if (chunkContent) {
+            responseContent += chunkContent;
+        }
+    }
+
+    return parseJsonResponse(responseContent);
 }
