@@ -76,8 +76,34 @@ function extractContentFromDOM(): GmailContent {
         }
     }
 
-    // Clean up the content
-    emailBody = cleanEmailBody(emailBody);
+	    // Clean up the content
+	    // NOTE: This helper must be defined inside this function so it is available
+	    // in the Gmail page context when chrome.scripting.executeScript serializes
+	    // and runs this function. Top-level helpers are not accessible there.
+	    const cleanEmailBody = (body: string): string => {
+	        // Remove common email signatures
+	        const signaturePatterns = [
+	            /--\s*\n.*$/s,  // -- signature
+	            /Best regards,.*$/si,
+	            /Sincerely,.*$/si,
+	            /Thanks,.*$/si,
+	            /Sent from my .*$/si,
+	            /This email and any attachments.*$/si
+	        ];
+
+	        let cleaned = body;
+	        for (const pattern of signaturePatterns) {
+	            cleaned = cleaned.replace(pattern, '');
+	        }
+
+	        // Remove excessive whitespace
+	        cleaned = cleaned.replace(/\n{3,}/g, '\n\n');
+	        cleaned = cleaned.trim();
+
+	        return cleaned;
+	    };
+
+	    emailBody = cleanEmailBody(emailBody);
     subject = subject.trim();
     from = from.trim();
 
@@ -97,32 +123,6 @@ function extractContentFromDOM(): GmailContent {
         date,
         isThread
     };
-}
-
-/**
- * Clean email body by removing signatures, disclaimers, etc.
- */
-function cleanEmailBody(body: string): string {
-    // Remove common email signatures
-    const signaturePatterns = [
-        /--\s*\n.*$/s,  // -- signature
-        /Best regards,.*$/si,
-        /Sincerely,.*$/si,
-        /Thanks,.*$/si,
-        /Sent from my .*$/si,
-        /This email and any attachments.*$/si
-    ];
-
-    let cleaned = body;
-    for (const pattern of signaturePatterns) {
-        cleaned = cleaned.replace(pattern, '');
-    }
-
-    // Remove excessive whitespace
-    cleaned = cleaned.replace(/\n{3,}/g, '\n\n');
-    cleaned = cleaned.trim();
-
-    return cleaned;
 }
 
 /**
