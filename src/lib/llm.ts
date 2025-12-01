@@ -74,9 +74,9 @@ export async function validateOpenRouterApiKey(
             // Usage 信息在最后一个 chunk 中
             if (chunk.usage) {
                 usage = {
-                    promptTokens: chunk.usage.prompt_tokens || 0,
-                    completionTokens: chunk.usage.completion_tokens || 0,
-                    totalTokens: chunk.usage.total_tokens || 0
+                    promptTokens: chunk.usage.promptTokens || 0,
+                    completionTokens: chunk.usage.completionTokens || 0,
+                    totalTokens: chunk.usage.totalTokens || 0
                 };
             }
         }
