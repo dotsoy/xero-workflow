@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Search, Star } from 'lucide-react';
-import { accountCodes, type AccountCode } from '@/lib/account-codes';
+import { accountCodes } from '@/lib/account-codes';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';

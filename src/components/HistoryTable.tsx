@@ -10,7 +10,7 @@ import {
     type ColumnFiltersState
 } from '@tanstack/react-table';
 import { useState } from 'react';
-import { Download, Trash2, ExternalLink } from 'lucide-react';
+import { Download, Trash2 } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { generateXeroCSV, downloadCSV } from '@/lib/csv';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -85,7 +85,7 @@ export function HistoryTable() {
     const [sorting, setSorting] = useState<SortingState>([]);
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
 
-    const { data: bills = [], isLoading, refetch } = useQuery({
+    const { data: bills = [], isLoading } = useQuery({
         queryKey: ['bills'],
         queryFn: () => storage.getBills(),
         refetchInterval: 2000
