@@ -1,118 +1,199 @@
 import { useEffect, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { AlertTriangle, FileSpreadsheet } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { AlertTriangle, FileSpreadsheet, Mail, ArrowLeft, Download, Loader2 } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/components/ui/Toast';
-import { extractGmailContent, validateGmailContent } from '@/lib/gmail-parser';
-import type { GmailContent } from '@/lib/gmail-parser';
 import { extractBillData } from '@/lib/llm';
 import { validateExtraction } from '@/lib/validation';
 import { cn, formatCurrency } from '@/lib/utils';
 import type { ExtractionResult } from '@/lib/types';
+import { gmailService, type GmailMessageSummary } from '@/services/gmail';
+import { parseGmailMessage, type GmailAPIContent } from '@/lib/gmail-api-parser';
 
 export function ExtractionView() {
+    const [view, setView] = useState<'list' | 'detail'>('list');
+    const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
     const [extractedBill, setExtractedBill] = useState<ExtractionResult | null>(null);
-    const [gmailContent, setGmailContent] = useState<GmailContent | null>(null);
+    const [gmailContent, setGmailContent] = useState<GmailAPIContent | null>(null);
     const { showToast } = useToast();
 
-    const extractMutation = useMutation({
-        mutationFn: async () => {
-            console.log('[GmailToXero] [Extraction] Mutation started: attempting to extract bill from current email');
-
-            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-            console.log('[GmailToXero] [Extraction] chrome.tabs.query result', tab);
-
-            if (!tab || !tab.id) {
-                console.error('[GmailToXero] [Extraction] No active tab found');
-                throw new Error('No active tab');
+    // Query to list emails
+    const {
+        data: messages,
+        isLoading: isLoadingMessages,
+        error: listError,
+        refetch: refetchMessages
+    } = useQuery({
+        queryKey: ['gmail-messages'],
+        queryFn: async () => {
+            try {
+                return await gmailService.listMessages(10);
+            } catch (error: any) {
+                if (error.message?.includes('token') || error.message?.includes('Auth')) {
+                    throw new Error('AUTH_REQUIRED');
+                }
+                throw error;
             }
+        },
+        retry: false
+    });
 
-            // Extract email content from the current Gmail page
-            const gmail = await extractGmailContent(tab.id);
-            console.log('[GmailToXero] [Extraction] Gmail content extracted', {
-                hasBody: !!gmail.emailBody,
-                bodyLength: gmail.emailBody?.length || 0,
-                subjectPreview: gmail.subject?.slice(0, 80),
-                fromPreview: gmail.from?.slice(0, 80),
-                isThread: gmail.isThread
+    // Mutation to extract bill from a specific message
+    const extractMutation = useMutation({
+        mutationFn: async (messageId: string) => {
+            console.log('[GmailToXero] [Extraction] Fetching message details for', messageId);
+
+            const fullMessage = await gmailService.getMessageFull(messageId);
+            const parsedContent = parseGmailMessage(fullMessage);
+
+            console.log('[GmailToXero] [Extraction] Parsed content', {
+                hasBody: !!parsedContent.emailBody,
+                bodyLength: parsedContent.emailBody?.length || 0,
+                attachments: parsedContent.attachments.length
             });
 
-            const contentValidation = validateGmailContent(gmail);
-            console.log('[GmailToXero] [Extraction] Gmail content validation result', contentValidation);
-            if (!contentValidation.valid) {
-                console.warn('[GmailToXero] [Extraction] Gmail content validation failed', contentValidation);
-                throw new Error(`Failed to extract email: ${contentValidation.errors.join(', ')}`);
-            }
-
-            if (gmail.isThread) {
-                console.log('[GmailToXero] [Extraction] Email thread detected, using most recent message');
-                showToast('info', 'Email thread detected. Extracting from most recent message.');
-            }
+            setGmailContent(parsedContent);
 
             // Call LLM to extract structured bill fields
-            console.log(
-                '[GmailToXero] [Extraction] Calling extractBillData with email body length',
-                gmail.emailBody.length
-            );
-            const extracted = await extractBillData(gmail.emailBody);
-            console.log('[GmailToXero] [Extraction] Raw extraction result from LLM', extracted);
+            console.log('[GmailToXero] [Extraction] Calling extractBillData');
+            const extracted = await extractBillData(parsedContent.emailBody);
 
             const extractionValidation = validateExtraction(extracted);
-            console.log('[GmailToXero] [Extraction] Extraction validation result', extractionValidation);
             if (!extractionValidation.valid) {
-                console.warn('[GmailToXero] [Extraction] Extraction validation failed', extractionValidation);
                 throw new Error(
                     `Extraction failed: ${extractionValidation.errors.map(e => e.message).join(', ')}`
                 );
             }
 
-            // Surface warnings via toast but do not block display
             if (extractionValidation.warnings.length > 0) {
                 extractionValidation.warnings.forEach(w => {
-                    console.warn('[GmailToXero] [Extraction] Extraction warning', w);
                     showToast('warning', w.message, 5000);
                 });
             }
 
-            console.log('[GmailToXero] [Extraction] Final extraction result (normalized)', extracted);
-
-            setGmailContent(gmail);
             setExtractedBill(extracted);
-            showToast('success', 'Bill extracted successfully!');
-
             return extracted;
         },
         onError: (error: Error) => {
-            console.error('[GmailToXero] [Extraction] Mutation error', error);
+            console.error('[GmailToXero] [Extraction] Error', error);
             showToast('error', error.message);
         }
     });
 
-    // Automatically extract from the current Gmail email when the component mounts
-    useEffect(() => {
-        extractMutation.mutate();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    const handleConnect = async () => {
+        try {
+            await gmailService.getAuthToken(true);
+            refetchMessages();
+        } catch (error: any) {
+            showToast('error', 'Failed to connect to Gmail: ' + error.message);
+        }
+    };
 
-    // Loading state
-    if (extractMutation.isPending) {
+    const handleSelectMessage = (messageId: string) => {
+        setSelectedMessageId(messageId);
+        setView('detail');
+        extractMutation.mutate(messageId);
+    };
+
+    const handleBack = () => {
+        setView('list');
+        setSelectedMessageId(null);
+        setExtractedBill(null);
+        setGmailContent(null);
+    };
+
+    const handleDownloadPdf = async (attachmentId: string, filename: string) => {
+        if (!selectedMessageId) return;
+        try {
+            const blob = await gmailService.getAttachment(selectedMessageId, attachmentId);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        } catch (error: any) {
+            showToast('error', 'Failed to download PDF: ' + error.message);
+        }
+    };
+
+    // Render Auth Request
+    if (listError?.message === 'AUTH_REQUIRED') {
         return (
-            <div className="h-full flex flex-col items-center justify-center bg-slate-50 px-4">
-                <LoadingSpinner />
-                <p className="mt-4 text-center text-sm text-gray-600">
-                    Parsing bill data from the current Gmail email...
+            <div className="h-full flex flex-col items-center justify-center bg-slate-50 px-6 text-center">
+                <div className="mb-4 rounded-full bg-red-100 p-3">
+                    <Mail className="h-6 w-6 text-red-600" />
+                </div>
+                <h3 className="mb-2 text-lg font-semibold text-gray-900">Connect to Gmail</h3>
+                <p className="mb-6 text-sm text-gray-600">
+                    We need permission to access your emails to extract bill details.
                 </p>
+                <button
+                    onClick={handleConnect}
+                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                >
+                    Connect Gmail
+                </button>
             </div>
         );
     }
 
-    // Initial state while we do not yet have an extracted bill
-    if (!extractedBill) {
+    // Render List View
+    if (view === 'list') {
         return (
-            <div className="h-full flex items-center justify-center bg-slate-50 px-4">
-                <p className="text-sm text-gray-600 text-center">
-                    Trying to extract bill fields from the current Gmail email. Please make sure a
-                    bill email is open and wait a moment.
+            <div className="h-full flex flex-col bg-slate-50">
+                <div className="border-b bg-white px-4 py-3">
+                    <h2 className="text-sm font-semibold text-gray-900">Recent Emails</h2>
+                </div>
+
+                {isLoadingMessages ? (
+                    <div className="flex flex-1 items-center justify-center">
+                        <LoadingSpinner />
+                    </div>
+                ) : (
+                    <div className="flex-1 overflow-y-auto p-2 space-y-2">
+                        {messages?.map((msg: GmailMessageSummary) => (
+                            <div
+                                key={msg.id}
+                                onClick={() => handleSelectMessage(msg.id)}
+                                className="cursor-pointer rounded-lg border border-gray-200 bg-white p-3 hover:border-blue-300 hover:shadow-sm transition-all"
+                            >
+                                <div className="mb-1 flex justify-between">
+                                    <span className="font-medium text-gray-900 text-xs truncate max-w-[70%]">
+                                        {msg.from}
+                                    </span>
+                                    <span className="text-[10px] text-gray-500">
+                                        {new Date(Number(msg.internalDate)).toLocaleDateString()}
+                                    </span>
+                                </div>
+                                <div className="text-sm font-medium text-gray-800 truncate mb-1">
+                                    {msg.subject}
+                                </div>
+                                <div className="text-xs text-gray-500 truncate">
+                                    {msg.snippet}
+                                </div>
+                            </div>
+                        ))}
+                        {messages?.length === 0 && (
+                            <div className="text-center text-sm text-gray-500 mt-10">
+                                No emails found.
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+        );
+    }
+
+    // Render Detail/Extraction View
+    if (extractMutation.isPending || !extractedBill) {
+        return (
+            <div className="h-full flex flex-col items-center justify-center bg-slate-50 px-4">
+                <LoadingSpinner />
+                <p className="mt-4 text-center text-sm text-gray-600">
+                    Analyzing email and extracting bill data...
                 </p>
             </div>
         );
@@ -121,9 +202,9 @@ export function ExtractionView() {
     // Average confidence
     const avgConfidence = extractedBill.confidence
         ? Math.round(
-              Object.values(extractedBill.confidence).reduce((a: number, b: number) => a + b, 0) /
-                  Object.keys(extractedBill.confidence).length
-          )
+            Object.values(extractedBill.confidence).reduce((a: number, b: number) => a + b, 0) /
+            Object.keys(extractedBill.confidence).length
+        )
         : 0;
 
     const lowConfidenceFields = extractedBill.confidence
@@ -171,14 +252,15 @@ export function ExtractionView() {
             {/* Header */}
             <div className="flex items-center justify-between border-b bg-white px-4 py-3">
                 <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-md border border-sky-100 bg-sky-50">
-                        <FileSpreadsheet className="h-4 w-4 text-sky-600" />
-                    </div>
+                    <button
+                        onClick={handleBack}
+                        className="p-1 hover:bg-slate-100 rounded-full transition-colors"
+                        title="Back to list"
+                    >
+                        <ArrowLeft className="h-4 w-4 text-gray-600" />
+                    </button>
                     <div className="flex flex-col">
-                        <span className="text-sm font-semibold text-gray-900">Xero Bill Preview</span>
-                        <span className="text-[11px] text-gray-500">
-                            Automatically extracted from the current Gmail email into Xero CSV fields
-                        </span>
+                        <span className="text-sm font-semibold text-gray-900">Bill Details</span>
                     </div>
                 </div>
                 {avgConfidence > 0 && (
@@ -190,22 +272,47 @@ export function ExtractionView() {
 
             {/* Main scrollable area */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                {/* Attachments */}
+                {gmailContent?.attachments && gmailContent.attachments.length > 0 && (
+                    <section className="space-y-2">
+                        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Attachments</h3>
+                        <div className="grid gap-2">
+                            {gmailContent.attachments.map(att => (
+                                <div key={att.id} className="flex items-center justify-between rounded-md border border-gray-200 bg-white p-2">
+                                    <div className="flex items-center gap-2 overflow-hidden">
+                                        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded bg-red-50 text-red-600">
+                                            <span className="text-[10px] font-bold">PDF</span>
+                                        </div>
+                                        <div className="flex flex-col overflow-hidden">
+                                            <span className="truncate text-xs font-medium text-gray-900" title={att.filename}>
+                                                {att.filename}
+                                            </span>
+                                            <span className="text-[10px] text-gray-500">
+                                                {(att.size / 1024).toFixed(1)} KB
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <button
+                                        onClick={() => handleDownloadPdf(att.id, att.filename)}
+                                        className="flex h-7 w-7 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                                        title="Download PDF"
+                                    >
+                                        <Download className="h-4 w-4" />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
                 {/* Status and warnings */}
                 <div className="space-y-2">
-                    <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2">
-                        <p className="text-xs font-semibold text-emerald-800">Bill extracted successfully</p>
-                        <p className="mt-0.5 text-[11px] text-emerald-700">
-                            We parsed the current Gmail email into a bill that can be imported into Xero.
-                            Please quickly review the key details below.
-                        </p>
-                    </div>
-
                     {lowConfidenceFields.length > 0 && (
                         <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
                             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" />
                             <div className="text-xs text-amber-800">
                                 <p className="font-semibold">
-                                    The following fields have low confidence. Please double-check:
+                                    Low confidence fields:
                                 </p>
                                 <p className="mt-0.5 break-words">
                                     {lowConfidenceFields.map(([field]) => field).join(', ')}
@@ -221,14 +328,6 @@ export function ExtractionView() {
                         <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-900">
                             Bill overview
                         </h2>
-                        {gmailContent?.subject && (
-                            <p
-                                className="max-w-[55%] truncate text-[11px] text-gray-500"
-                                title={gmailContent.subject}
-                            >
-                                {gmailContent.subject}
-                            </p>
-                        )}
                     </div>
 
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
@@ -261,11 +360,7 @@ export function ExtractionView() {
                                 <FileSpreadsheet className="h-3.5 w-3.5 text-sky-600" />
                             </div>
                             <div className="flex flex-col">
-                                <h2 className="text-xs font-semibold text-gray-900">Xero CSV fields preview</h2>
-                                <p className="text-[11px] text-gray-500">
-                                    * indicates fields required by Xero. [required] means the current value is
-                                    empty.
-                                </p>
+                                <h2 className="text-xs font-semibold text-gray-900">Xero CSV fields</h2>
                             </div>
                         </div>
                     </div>
