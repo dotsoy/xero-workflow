@@ -10,6 +10,60 @@ import type { ExtractionResult } from '@/lib/types';
 import { gmailService, type GmailMessageSummary } from '@/services/gmail';
 import { parseGmailMessage, type GmailAPIContent } from '@/lib/gmail-api-parser';
 
+interface RequiredFieldConfig {
+    key: keyof ExtractionResult;
+    label: string;
+    type: 'text' | 'number';
+    placeholder?: string;
+}
+
+const REQUIRED_FIELD_CONFIG: RequiredFieldConfig[] = [
+    { key: 'contactName', label: '*ContactName', type: 'text', placeholder: 'Vendor name' },
+    {
+        key: 'invoiceNumber',
+        label: '*InvoiceNumber',
+        type: 'text',
+        placeholder: 'Invoice number'
+    },
+    { key: 'date', label: '*InvoiceDate', type: 'text', placeholder: 'YYYY-MM-DD' },
+    { key: 'dueDate', label: '*DueDate', type: 'text', placeholder: 'YYYY-MM-DD' },
+    { key: 'quantity', label: '*Quantity', type: 'number', placeholder: 'e.g. 1' },
+    { key: 'unitAmount', label: '*UnitAmount', type: 'number', placeholder: 'e.g. 100.00' },
+    {
+        key: 'accountCode',
+        label: '*AccountCode',
+        type: 'text',
+        placeholder: 'Xero account code'
+    },
+    { key: 'taxType', label: '*TaxType', type: 'text', placeholder: 'Xero tax type' }
+];
+
+function isRequiredFieldFilled(key: keyof ExtractionResult, bill: ExtractionResult): boolean {
+    const value = (bill as any)[key];
+
+    if (key === 'quantity' || key === 'unitAmount') {
+        if (value === undefined || value === null) return false;
+        const num = typeof value === 'number' ? value : Number(value);
+        return !Number.isNaN(num) && num > 0;
+    }
+
+    if (typeof value === 'string') {
+        return value.trim().length > 0;
+    }
+
+    return value !== undefined && value !== null;
+}
+
+function escapeCsv(value: string): string {
+    if (!value) return '';
+
+    if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+        return `"${value.replace(/"/g, '""')}"`;
+    }
+
+    return value;
+}
+
 export function ExtractionView() {
     const [view, setView] = useState<'list' | 'detail'>('list');
     const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
@@ -199,20 +253,20 @@ export function ExtractionView() {
         );
     }
 
-    // Average confidence
-    const avgConfidence = extractedBill.confidence
-        ? Math.round(
-            Object.values(extractedBill.confidence).reduce((a: number, b: number) => a + b, 0) /
-            Object.keys(extractedBill.confidence).length
-        )
-        : 0;
+	// Average confidence
+	const avgConfidence = extractedBill.confidence
+	    ? Math.round(
+	        Object.values(extractedBill.confidence).reduce((a: number, b: number) => a + b, 0) /
+	        Object.keys(extractedBill.confidence).length
+	    )
+	    : 0;
 
-    const lowConfidenceFields = extractedBill.confidence
-        ? Object.entries(extractedBill.confidence).filter(([_, score]) => (score as number) < 70)
-        : [];
+	const lowConfidenceFields = extractedBill.confidence
+	    ? Object.entries(extractedBill.confidence).filter(([_, score]) => (score as number) < 70)
+	    : [];
 
-    // Xero CSV one-line preview using all fields from the LLM
-    const csvPreviewFields = [
+	// Xero CSV one-line preview using all fields from the LLM
+	const csvPreviewFields = [
         { label: '*ContactName', value: extractedBill.contactName },
         { label: 'EmailAddress', value: extractedBill.emailAddress ?? gmailContent?.from ?? '' },
         { label: 'POAddressLine1', value: extractedBill.poAddressLine1 ?? '' },
@@ -245,9 +299,69 @@ export function ExtractionView() {
         { label: 'TrackingName2', value: extractedBill.trackingName2 ?? '' },
         { label: 'TrackingOption2', value: extractedBill.trackingOption2 ?? '' },
         { label: 'Currency', value: extractedBill.currencyCode }
-    ];
+	    ];
 
-    return (
+	// Required-field completion stats (for UI and CSV copy gating)
+	const totalRequiredCount = REQUIRED_FIELD_CONFIG.length;
+	let filledRequiredCount = 0;
+	for (const field of REQUIRED_FIELD_CONFIG) {
+	    if (isRequiredFieldFilled(field.key, extractedBill)) {
+	        filledRequiredCount += 1;
+	    }
+	}
+	const missingRequiredCount = totalRequiredCount - filledRequiredCount;
+
+	// Raw CSV header & row preview (Xero import format, one line)
+	const csvHeaderRow = csvPreviewFields.map(field => field.label.replace(/^\*/, '')).join(',');
+	const csvRow = csvPreviewFields
+	    .map(field => {
+	        const rawValue = field.value ?? '';
+	        const isEmpty = rawValue === '' || rawValue === undefined || rawValue === null;
+	        const valueForCsv = isEmpty ? '' : String(rawValue);
+	        return escapeCsv(valueForCsv);
+	    })
+	    .join(',');
+
+	const handleRequiredFieldChange = (key: keyof ExtractionResult, raw: string) => {
+	    setExtractedBill(prev => {
+	        if (!prev) return prev;
+	        const next: any = { ...prev };
+
+	        if (key === 'quantity' || key === 'unitAmount') {
+	            if (raw === '') {
+	                next[key] = undefined;
+	            } else {
+	                const num = Number(raw);
+	                next[key] = Number.isNaN(num) ? undefined : num;
+	            }
+	        } else {
+	            next[key] = raw;
+	        }
+
+	        return next;
+	    });
+	};
+
+	const handleCopyCsv = async (mode: 'header' | 'row' | 'both') => {
+	    let text: string;
+	    if (mode === 'header') {
+	        text = csvHeaderRow;
+	    } else if (mode === 'row') {
+	        text = csvRow;
+	    } else {
+	        text = `${csvHeaderRow}\n${csvRow}`;
+	    }
+
+	    try {
+	        await navigator.clipboard.writeText(text);
+	        showToast('success', 'Copied CSV to clipboard');
+	    } catch (err) {
+	        console.error('[GmailToXero] [Extraction] Failed to copy CSV to clipboard', err);
+	        showToast('error', 'Failed to copy to clipboard. Please select and copy manually.');
+	    }
+	};
+
+	return (
         <div className="h-full flex flex-col bg-slate-50">
             {/* Header */}
             <div className="flex items-center justify-between border-b bg-white px-4 py-3">
@@ -259,15 +373,30 @@ export function ExtractionView() {
                     >
                         <ArrowLeft className="h-4 w-4 text-gray-600" />
                     </button>
-                    <div className="flex flex-col">
-                        <span className="text-sm font-semibold text-gray-900">Bill Details</span>
-                    </div>
-                </div>
-                {avgConfidence > 0 && (
-                    <span className="inline-flex items-center rounded-full border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                        Avg confidence {avgConfidence}%
-                    </span>
-                )}
+	                    <div className="flex flex-col">
+	                        <span className="text-sm font-semibold text-gray-900">Bill Details</span>
+	                    </div>
+	                </div>
+	                <div className="flex items-center gap-2">
+	                    {avgConfidence > 0 && (
+	                        <span className="inline-flex items-center rounded-full border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+	                            Avg confidence {avgConfidence}%
+	                        </span>
+	                    )}
+	                    <button
+	                        type="button"
+	                        className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
+	                        onClick={() => handleCopyCsv('row')}
+	                        disabled={missingRequiredCount > 0}
+	                        title={
+	                            missingRequiredCount > 0
+	                                ? 'Fill all required fields before copying the CSV row'
+	                                : 'Copy CSV row to clipboard'
+	                        }
+	                    >
+	                        Copy CSV row
+	                    </button>
+	                </div>
             </div>
 
             {/* Main scrollable area */}
@@ -352,6 +481,64 @@ export function ExtractionView() {
                     </div>
                 </section>
 
+	                {/* Required Xero fields (editable) */}
+	                <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-3">
+	                    <div className="flex items-center justify-between gap-2">
+	                        <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-900">
+	                            Required Xero fields
+	                        </h2>
+	                        <span
+	                            className={cn(
+	                                'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
+	                                missingRequiredCount === 0
+	                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+	                                    : 'border-amber-200 bg-amber-50 text-amber-800'
+	                            )}
+	                        >
+	                            {missingRequiredCount === 0
+	                                ? 'All required fields filled'
+	                                : `${filledRequiredCount}/${totalRequiredCount} fields filled`}
+	                        </span>
+	                    </div>
+	                    <p className="text-[11px] text-gray-500">
+	                        These fields are required by Xero for CSV import. You can adjust them here before
+	                        copying the CSV row.
+	                    </p>
+
+	                    <div className="mt-2 space-y-2">
+	                        {REQUIRED_FIELD_CONFIG.map(field => {
+	                            const value = (extractedBill as any)[field.key];
+	                            const filled = isRequiredFieldFilled(field.key, extractedBill);
+
+	                            return (
+	                                <div key={field.key as string} className="space-y-1">
+	                                    <div className="flex items-center justify-between gap-2">
+	                                        <span className="text-[11px] font-medium text-gray-700">
+	                                            {field.label}
+	                                        </span>
+	                                        <span
+	                                            className={cn(
+	                                                'text-[10px]',
+	                                                filled ? 'text-emerald-700' : 'text-rose-600'
+	                                            )}
+	                                        >
+	                                            {filled ? 'OK' : 'Required'}
+	                                        </span>
+	                                    </div>
+	                                    <input
+	                                        type={field.type === 'number' ? 'number' : 'text'}
+	                                        className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-gray-900 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+	                                        value={value ?? ''}
+	                                        onChange={e => handleRequiredFieldChange(field.key, e.target.value)}
+	                                        placeholder={field.placeholder}
+	                                        inputMode={field.type === 'number' ? 'decimal' : 'text'}
+	                                    />
+	                                </div>
+	                            );
+	                        })}
+	                    </div>
+	                </section>
+
                 {/* Xero CSV fields preview */}
                 <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-3">
                     <div className="flex items-start justify-between gap-2">
@@ -406,6 +593,54 @@ export function ExtractionView() {
                         })}
                     </div>
                 </section>
+
+	                {/* Raw CSV preview & copy */}
+	                <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-3">
+	                    <div className="flex items-center justify-between gap-2">
+	                        <div className="flex flex-col">
+	                            <h2 className="text-xs font-semibold text-gray-900">Raw CSV preview</h2>
+	                            <p className="text-[11px] text-gray-500">
+	                                Header and single row in Xero import format. Use this when pasting into a CSV
+	                                template.
+	                            </p>
+	                        </div>
+	                        <div className="flex items-center gap-1.5">
+	                            <button
+	                                type="button"
+	                                className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+	                                onClick={() => handleCopyCsv('header')}
+	                            >
+	                                Copy header
+	                            </button>
+	                            <button
+	                                type="button"
+	                                className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
+	                                onClick={() => handleCopyCsv('row')}
+	                                disabled={missingRequiredCount > 0}
+	                            >
+	                                Copy row
+	                            </button>
+	                        </div>
+	                    </div>
+
+	                    <div className="mt-1 space-y-1 rounded-md bg-slate-900 px-2.5 py-2 text-[11px] font-mono text-slate-50">
+	                        <div className="truncate" title={csvHeaderRow}>
+	                            {csvHeaderRow}
+	                        </div>
+	                        <div
+	                            className={cn('truncate', missingRequiredCount > 0 && 'opacity-70')}
+	                            title={csvRow}
+	                        >
+	                            {csvRow}
+	                        </div>
+	                        {missingRequiredCount > 0 && (
+	                            <p className="mt-1 text-[10px] text-amber-200">
+	                                {missingRequiredCount} required fields are still empty. Fill them above to
+	                                enable copying the CSV row.
+	                            </p>
+	                        )}
+	                    </div>
+	                </section>
             </div>
         </div>
     );
