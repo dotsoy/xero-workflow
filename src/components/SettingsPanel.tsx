@@ -7,7 +7,7 @@ import { llmSettings, validateOpenRouterApiKey, type LLMSettings, type ApiKeyVal
 
 // Popular OpenRouter models - free models first
 const OPENROUTER_MODELS = [
-    { value: 'x-ai/grok-4.1-fast:free', label: '🆓 Grok 4.1 Fast (免费)' },
+	    { value: 'z-ai/glm-4.5-air:free', label: '🆓 GLM 4.5 Air (免费)' },
     { value: 'anthropic/claude-3.5-sonnet', label: 'Claude 3.5 Sonnet' },
     { value: 'anthropic/claude-3-opus', label: 'Claude 3 Opus' },
     { value: 'anthropic/claude-3-haiku', label: 'Claude 3 Haiku' },
@@ -22,7 +22,7 @@ export function SettingsPanel() {
     const [isOpen, setIsOpen] = useState(false);
     const [provider, setProvider] = useState<'openai' | 'gemini' | 'openrouter'>('openrouter');
     const [apiKey, setApiKey] = useState('');
-    const [model, setModel] = useState('x-ai/grok-4.1-fast:free');
+	    const [model, setModel] = useState('z-ai/glm-4.5-air:free');
     const [validationStatus, setValidationStatus] = useState<'idle' | 'validating' | 'success' | 'error'>('idle');
     const [validationError, setValidationError] = useState<string>('');
     const [validationResult, setValidationResult] = useState<ApiKeyValidationResult | null>(null);

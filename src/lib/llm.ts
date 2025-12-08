@@ -45,8 +45,8 @@ function createOpenRouterClient(apiKey: string): OpenRouter {
  * Validate OpenRouter API key by making a simple API call using official SDK
  */
 export async function validateOpenRouterApiKey(
-    apiKey: string,
-    model: string = 'x-ai/grok-4.1-fast:free'
+	apiKey: string,
+	model: string = 'z-ai/glm-4.5-air:free'
 ): Promise<ApiKeyValidationResult> {
     try {
         console.log('[GmailToXero] [LLM] Validating OpenRouter API key', { model });
@@ -388,7 +388,7 @@ async function extractWithOpenRouter(
     apiKey: string,
     model?: string
 ): Promise<ExtractionResult> {
-    const selectedModel = model || 'x-ai/grok-4.1-fast:free';
+	    const selectedModel = model || 'z-ai/glm-4.5-air:free';
     const openrouter = createOpenRouterClient(apiKey);
 
     console.log('[GmailToXero] [LLM] extractWithOpenRouter called', {
