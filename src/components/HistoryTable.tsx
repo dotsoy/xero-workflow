@@ -10,13 +10,15 @@ import {
     type ColumnFiltersState
 } from '@tanstack/react-table';
 import { useState } from 'react';
-import { Download, Trash2 } from 'lucide-react';
+import { Download, Trash2, FileSpreadsheet } from 'lucide-react';
 import { storage } from '@/lib/storage';
 import { generateXeroCSV, downloadCSV } from '@/lib/csv';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/components/ui/Toast';
+import { Badge } from '@/components/ui/Badge';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import type { XeroBill } from '@/lib/types';
 
 const columnHelper = createColumnHelper<XeroBill>();
@@ -42,16 +44,12 @@ const columns = [
         header: 'Status',
         cell: info => {
             const status = info.getValue();
-            const colors = {
-                draft: 'bg-gray-100 text-gray-800',
-                extracted: 'bg-blue-100 text-blue-800',
-                exported: 'bg-green-100 text-green-800'
+            const variants: Record<string, 'secondary' | 'default' | 'success'> = {
+                draft: 'secondary',
+                extracted: 'default',
+                exported: 'success'
             };
-            return (
-                <span className={`px-2 py-1 rounded text-xs font-medium ${colors[status]}`}>
-                    {status}
-                </span>
-            );
+            return <Badge variant={variants[status]}>{status}</Badge>;
         }
     }),
     columnHelper.display({
@@ -129,61 +127,76 @@ export function HistoryTable() {
 
     if (bills.length === 0) {
         return (
-            <div className="text-center py-12">
-                <p className="text-gray-500">No bills extracted yet.</p>
-                <p className="text-sm text-gray-400 mt-2">
-                    Open Gmail and use the extension to extract bills.
-                </p>
-            </div>
+            <Card className="mx-4 my-8">
+                <CardContent className="flex flex-col items-center justify-center py-12">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 mb-4">
+                        <FileSpreadsheet className="h-6 w-6 text-slate-400" />
+                    </div>
+                    <p className="text-slate-600 font-medium">No bills extracted yet</p>
+                    <p className="text-sm text-slate-400 mt-1">
+                        Open Gmail and use the extension to extract bills.
+                    </p>
+                </CardContent>
+            </Card>
         );
     }
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 p-4">
             <div className="flex justify-between items-center">
-                <h2 className="text-lg font-semibold">
-                    {bills.length} Bill{bills.length !== 1 ? 's' : ''}
-                </h2>
-	                <Button onClick={handleExportAll} disabled={isExportingAll}>
-	                    <Download className="h-4 w-4 mr-2" />
-	                    {isExportingAll ? 'Exporting…' : `Export All (${bills.length})`}
-	                </Button>
+                <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600">
+                        <FileSpreadsheet className="h-4 w-4 text-white" />
+                    </div>
+                    <div>
+                        <h2 className="text-base font-semibold text-slate-900">
+                            {bills.length} Bill{bills.length !== 1 ? 's' : ''}
+                        </h2>
+                        <p className="text-xs text-slate-500">Ready for export to Xero</p>
+                    </div>
+                </div>
+                <Button onClick={handleExportAll} disabled={isExportingAll}>
+                    <Download className="h-4 w-4" />
+                    {isExportingAll ? 'Exporting…' : 'Export All'}
+                </Button>
             </div>
 
-            <div className="border rounded-lg overflow-hidden">
-                <table className="w-full">
-                    <thead className="bg-gray-50 border-b">
-                        {table.getHeaderGroups().map(headerGroup => (
-                            <tr key={headerGroup.id}>
-                                {headerGroup.headers.map(header => (
-                                    <th
-                                        key={header.id}
-                                        className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                                    >
-                                        {header.isPlaceholder
-                                            ? null
-                                            : flexRender(
-                                                header.column.columnDef.header,
-                                                header.getContext()
-                                            )}
-                                    </th>
-                                ))}
-                            </tr>
-                        ))}
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                        {table.getRowModel().rows.map(row => (
-                            <tr key={row.id} className="hover:bg-gray-50">
-                                {row.getVisibleCells().map(cell => (
-                                    <td key={cell.id} className="px-4 py-3 text-sm">
-                                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                    </td>
-                                ))}
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
+            <Card>
+                <div className="overflow-hidden rounded-xl">
+                    <table className="w-full">
+                        <thead className="bg-slate-50 border-b border-slate-200">
+                            {table.getHeaderGroups().map(headerGroup => (
+                                <tr key={headerGroup.id}>
+                                    {headerGroup.headers.map(header => (
+                                        <th
+                                            key={header.id}
+                                            className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider"
+                                        >
+                                            {header.isPlaceholder
+                                                ? null
+                                                : flexRender(
+                                                    header.column.columnDef.header,
+                                                    header.getContext()
+                                                )}
+                                        </th>
+                                    ))}
+                                </tr>
+                            ))}
+                        </thead>
+                        <tbody className="bg-white divide-y divide-slate-100">
+                            {table.getRowModel().rows.map(row => (
+                                <tr key={row.id} className="hover:bg-slate-50 transition-colors">
+                                    {row.getVisibleCells().map(cell => (
+                                        <td key={cell.id} className="px-4 py-3 text-sm text-slate-700">
+                                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                        </td>
+                                    ))}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </Card>
         </div>
     );
 }

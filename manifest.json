@@ -49,7 +49,7 @@
         }
     ],
     "oauth2": {
-        "client_id": "YOUR_CLIENT_ID_HERE.apps.googleusercontent.com",
+        "client_id": "798615042790-5arerept827pek66si1oe070h6frmfct.apps.googleusercontent.com",
         "scopes": [
             "https://www.googleapis.com/auth/gmail.readonly"
         ]

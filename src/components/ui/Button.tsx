@@ -1,9 +1,9 @@
-import React from 'react';
+import type React from 'react';
 import { cn } from '@/lib/utils';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-    variant?: 'default' | 'outline' | 'ghost';
-    size?: 'sm' | 'md' | 'lg';
+    variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+    size?: 'sm' | 'md' | 'lg' | 'icon';
 }
 
 export function Button({
@@ -15,16 +15,36 @@ export function Button({
     return (
         <button
             className={cn(
-                'inline-flex items-center justify-center rounded-md font-medium transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
+                // Base styles
+                'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium',
+                'transition-all duration-150 ease-in-out',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500',
                 'disabled:pointer-events-none disabled:opacity-50',
+                'active:scale-[0.98]',
+                // Variant styles
                 {
-                    'bg-blue-600 text-white hover:bg-blue-700': variant === 'default',
-                    'border border-gray-300 bg-white hover:bg-gray-50': variant === 'outline',
-                    'hover:bg-gray-100': variant === 'ghost',
-                    'h-8 px-3 text-sm': size === 'sm',
-                    'h-10 px-4': size === 'md',
-                    'h-12 px-6 text-lg': size === 'lg',
+                    // Primary - solid blue
+                    'bg-gradient-to-b from-blue-500 to-blue-600 text-white shadow-sm shadow-blue-500/25 hover:from-blue-600 hover:to-blue-700':
+                        variant === 'default',
+                    // Secondary - soft gray
+                    'bg-slate-100 text-slate-900 hover:bg-slate-200':
+                        variant === 'secondary',
+                    // Outline - bordered
+                    'border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900':
+                        variant === 'outline',
+                    // Ghost - minimal
+                    'text-slate-600 hover:bg-slate-100 hover:text-slate-900':
+                        variant === 'ghost',
+                    // Destructive - red
+                    'bg-gradient-to-b from-red-500 to-red-600 text-white shadow-sm shadow-red-500/25 hover:from-red-600 hover:to-red-700':
+                        variant === 'destructive',
+                },
+                // Size styles
+                {
+                    'h-8 px-3 text-xs': size === 'sm',
+                    'h-9 px-4 text-sm': size === 'md',
+                    'h-11 px-6 text-base': size === 'lg',
+                    'h-9 w-9 p-0': size === 'icon',
                 },
                 className
             )}

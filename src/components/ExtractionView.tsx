@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { AlertTriangle, FileSpreadsheet, Mail, ArrowLeft, Download } from 'lucide-react';
+import { AlertTriangle, FileSpreadsheet, Mail, ArrowLeft, Download, Inbox, RefreshCw } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/components/ui/Toast';
+import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
+import { Card, CardContent } from '@/components/ui/Card';
 import { extractBillData } from '@/lib/llm';
 import { validateExtraction } from '@/lib/validation';
 import { cn, formatCurrency } from '@/lib/utils';
@@ -187,84 +190,103 @@ export function ExtractionView() {
     // Render Auth Request
     if (listError?.message === 'AUTH_REQUIRED') {
         return (
-            <div className="h-full flex flex-col items-center justify-center bg-slate-50 px-6 text-center">
-                <div className="mb-4 rounded-full bg-red-100 p-3">
-                    <Mail className="h-6 w-6 text-red-600" />
-                </div>
-                <h3 className="mb-2 text-lg font-semibold text-gray-900">Connect to Gmail</h3>
-                <p className="mb-6 text-sm text-gray-600">
-                    We need permission to access your emails to extract bill details.
-                </p>
-                <button
-                    onClick={handleConnect}
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                >
-                    Connect Gmail
-                </button>
+            <div className="h-full flex flex-col items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 px-6 text-center">
+                <Card className="max-w-xs animate-scale-in">
+                    <CardContent className="flex flex-col items-center py-8">
+                        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-red-400 to-rose-500 shadow-lg shadow-red-200">
+                            <Mail className="h-7 w-7 text-white" />
+                        </div>
+                        <h3 className="mb-2 text-lg font-semibold text-slate-900">Connect to Gmail</h3>
+                        <p className="mb-6 text-sm text-slate-500">
+                            We need permission to access your emails to extract bill details.
+                        </p>
+                        <Button onClick={handleConnect}>
+                            Connect Gmail
+                        </Button>
+                    </CardContent>
+                </Card>
             </div>
         );
     }
 
-	    // Render List View
-	    if (view === 'list') {
-	        return (
-	            <div className="h-full flex flex-col bg-slate-50">
-	                <div className="border-b bg-white px-4 py-3 flex items-center justify-between gap-2">
-	                    <h2 className="text-sm font-semibold text-gray-900">Recent Emails</h2>
-	                    <div className="flex items-center gap-2">
-	                        <span className="text-[11px] text-gray-500">Filter</span>
-	                        <select
-	                            value={labelFilter}
-	                            onChange={e => setLabelFilter(e.target.value as LabelFilterId)}
-	                            className="rounded-md border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-	                        >
-	                            {LABEL_FILTER_OPTIONS.map(option => (
-	                                <option key={option.id} value={option.id}>
-	                                    {option.label}
-	                                </option>
-	                            ))}
-	                        </select>
-	                    </div>
-	                </div>
+    // Render List View
+    if (view === 'list') {
+        return (
+            <div className="h-full flex flex-col bg-gradient-to-b from-slate-50 to-slate-100">
+                {/* Header */}
+                <div className="border-b border-slate-200 bg-white/80 backdrop-blur-sm px-4 py-3 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600">
+                            <Inbox className="h-4 w-4 text-white" />
+                        </div>
+                        <h2 className="text-sm font-semibold text-slate-900">Recent Emails</h2>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <select
+                            value={labelFilter}
+                            onChange={e => setLabelFilter(e.target.value as LabelFilterId)}
+                            className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 hover:border-slate-300 transition-colors"
+                        >
+                            {LABEL_FILTER_OPTIONS.map(option => (
+                                <option key={option.id} value={option.id}>
+                                    {option.label}
+                                </option>
+                            ))}
+                        </select>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => refetchMessages()}
+                            title="Refresh"
+                        >
+                            <RefreshCw className="h-4 w-4" />
+                        </Button>
+                    </div>
+                </div>
 
-	                {isLoadingMessages ? (
-	                    <div className="flex flex-1 items-center justify-center">
-	                        <LoadingSpinner />
-	                    </div>
-	                ) : (
-	                    <div className="flex-1 overflow-y-auto p-2 space-y-2">
-	                        {messages?.map((msg: GmailMessageSummary) => (
-	                            <div
-	                                key={msg.id}
-	                                onClick={() => handleSelectMessage(msg.id)}
-	                                className="cursor-pointer rounded-lg border border-gray-200 bg-white p-3 hover:border-blue-300 hover:shadow-sm transition-all"
-	                            >
-	                                <div className="mb-1 flex justify-between">
-	                                    <span className="font-medium text-gray-900 text-xs truncate max-w-[70%]">
-	                                        {msg.from}
-	                                    </span>
-	                                    <span className="text-[10px] text-gray-500">
-	                                        {new Date(Number(msg.internalDate)).toLocaleDateString()}
-	                                    </span>
-	                                </div>
-	                                <div className="text-sm font-medium text-gray-800 truncate mb-1">
-	                                    {msg.subject}
-	                                </div>
-	                                <div className="text-xs text-gray-500 truncate">
-	                                    {msg.snippet}
-	                                </div>
-	                            </div>
-	                        ))}
-	                        {messages?.length === 0 && (
-	                            <div className="text-center text-sm text-gray-500 mt-10">
-	                                No emails found for this filter.
-	                            </div>
-	                        )}
-	                    </div>
-	                )}
-	            </div>
-	        );
-	    }
+                {isLoadingMessages ? (
+                    <div className="flex flex-1 items-center justify-center">
+                        <LoadingSpinner label="Loading emails..." />
+                    </div>
+                ) : (
+                    <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                        {messages?.map((msg: GmailMessageSummary) => (
+                            <Card
+                                key={msg.id}
+                                className="cursor-pointer hover:shadow-md hover:border-blue-300 transition-all duration-150 active:scale-[0.99]"
+                                onClick={() => handleSelectMessage(msg.id)}
+                            >
+                                <CardContent className="p-3">
+                                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                                        <span className="font-medium text-slate-900 text-xs truncate flex-1">
+                                            {msg.from}
+                                        </span>
+                                        <Badge variant="outline" className="flex-shrink-0">
+                                            {new Date(Number(msg.internalDate)).toLocaleDateString()}
+                                        </Badge>
+                                    </div>
+                                    <div className="text-sm font-medium text-slate-800 truncate mb-1">
+                                        {msg.subject}
+                                    </div>
+                                    <div className="text-xs text-slate-500 truncate">
+                                        {msg.snippet}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        ))}
+                        {messages?.length === 0 && (
+                            <div className="flex flex-col items-center justify-center py-12 text-center">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 mb-3">
+                                    <Mail className="h-6 w-6 text-slate-400" />
+                                </div>
+                                <p className="text-sm text-slate-500">No emails found for this filter.</p>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+        );
+    }
 
 	    // Render Detail/Extraction View (loading / error state with back button)
 	    if (extractMutation.isPending || !extractedBill) {
