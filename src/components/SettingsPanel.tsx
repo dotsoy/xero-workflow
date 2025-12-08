@@ -1,11 +1,140 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Settings, CheckCircle, XCircle, Loader2, X, Key, Sparkles } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
-import { Select } from '@/components/ui/Select';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
+import {
+    Button as AriaButton,
+    Select as AriaSelect,
+    SelectItem,
+    SelectPopover,
+    SelectProvider,
+    useSelectStore,
+} from '@ariakit/react';
+import { cn } from '@/lib/utils';
 import { llmSettings, validateOpenRouterApiKey, type LLMSettings, type ApiKeyValidationResult } from '@/lib/llm';
+
+// Inline UI components
+function Button({
+    children,
+    className,
+    variant = 'default',
+    size = 'md',
+    ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+    size?: 'sm' | 'md' | 'lg' | 'icon';
+}) {
+    return (
+        <AriaButton
+            className={cn(
+                'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium',
+                'transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
+                'disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98]',
+                variant === 'default' && 'bg-blue-600 text-white hover:bg-blue-700',
+                variant === 'secondary' && 'bg-slate-100 text-slate-900 hover:bg-slate-200',
+                variant === 'outline' && 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                variant === 'ghost' && 'text-slate-600 hover:bg-slate-100',
+                variant === 'destructive' && 'bg-red-600 text-white hover:bg-red-700',
+                size === 'sm' && 'h-8 px-3 text-xs',
+                size === 'md' && 'h-9 px-4 text-sm',
+                size === 'lg' && 'h-11 px-6 text-base',
+                size === 'icon' && 'h-9 w-9 p-0',
+                className
+            )}
+            {...props}
+        >
+            {children}
+        </AriaButton>
+    );
+}
+
+function Card({ children, className, variant }: { children: React.ReactNode; className?: string; variant?: string }) {
+    return (
+        <div className={cn('rounded-xl border border-slate-200 bg-white shadow-sm', className)}>
+            {children}
+        </div>
+    );
+}
+
+function CardHeader({ children, className }: { children: React.ReactNode; className?: string }) {
+    return <div className={cn('p-4 border-b border-slate-100', className)}>{children}</div>;
+}
+
+function CardTitle({ children, className }: { children: React.ReactNode; className?: string }) {
+    return <h3 className={cn('text-base font-semibold text-slate-900', className)}>{children}</h3>;
+}
+
+function CardContent({ children, className }: { children: React.ReactNode; className?: string }) {
+    return <div className={cn('p-4', className)}>{children}</div>;
+}
+
+function Badge({
+    children,
+    className,
+    variant = 'default'
+}: {
+    children: React.ReactNode;
+    className?: string;
+    variant?: 'default' | 'secondary' | 'success' | 'warning' | 'error' | 'outline';
+}) {
+    return (
+        <span
+            className={cn(
+                'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
+                variant === 'default' && 'bg-blue-100 text-blue-800',
+                variant === 'secondary' && 'bg-slate-100 text-slate-800',
+                variant === 'success' && 'bg-emerald-100 text-emerald-800',
+                variant === 'warning' && 'bg-amber-100 text-amber-800',
+                variant === 'error' && 'bg-red-100 text-red-800',
+                variant === 'outline' && 'border border-slate-200 bg-white text-slate-600',
+                className
+            )}
+        >
+            {children}
+        </span>
+    );
+}
+
+function Select({
+    label,
+    value,
+    onChange,
+    options,
+}: {
+    label?: string;
+    value: string;
+    onChange: (value: string) => void;
+    options: { value: string; label: string }[];
+}) {
+    const store = useSelectStore({ value, setValue: onChange });
+    const selectedOption = options.find(opt => opt.value === value);
+
+    return (
+        <SelectProvider store={store}>
+            <div className="w-full space-y-1.5">
+                {label && <label className="block text-sm font-medium text-slate-700">{label}</label>}
+                <AriaSelect
+                    className={cn(
+                        'flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 text-sm',
+                        'cursor-pointer hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500'
+                    )}
+                >
+                    {selectedOption?.label ?? 'Select'}
+                </AriaSelect>
+                <SelectPopover gutter={4} sameWidth className="z-50 rounded-lg border border-slate-200 bg-white shadow-lg max-h-60 overflow-y-auto">
+                    {options.map(opt => (
+                        <SelectItem
+                            key={opt.value}
+                            value={opt.value}
+                            className="px-3 py-2 text-sm cursor-pointer hover:bg-slate-100 data-[active-item]:bg-slate-100"
+                        >
+                            {opt.label}
+                        </SelectItem>
+                    ))}
+                </SelectPopover>
+            </div>
+        </SelectProvider>
+    );
+}
 
 // Popular OpenRouter models - free models first
 const OPENROUTER_MODELS = [

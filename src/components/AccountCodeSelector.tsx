@@ -1,10 +1,62 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Search, Star } from 'lucide-react';
+import { Button as AriaButton } from '@ariakit/react';
 import { accountCodes } from '@/lib/account-codes';
-import { Input } from '@/components/ui/Input';
-import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
+
+// Inline UI components
+function Button({
+    children,
+    className,
+    variant = 'default',
+    size = 'md',
+    ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+    size?: 'sm' | 'md' | 'lg' | 'icon';
+}) {
+    return (
+        <AriaButton
+            className={cn(
+                'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium',
+                'transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
+                'disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98]',
+                variant === 'default' && 'bg-blue-600 text-white hover:bg-blue-700',
+                variant === 'secondary' && 'bg-slate-100 text-slate-900 hover:bg-slate-200',
+                variant === 'outline' && 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                variant === 'ghost' && 'text-slate-600 hover:bg-slate-100',
+                variant === 'destructive' && 'bg-red-600 text-white hover:bg-red-700',
+                size === 'sm' && 'h-8 px-3 text-xs',
+                size === 'md' && 'h-9 px-4 text-sm',
+                size === 'lg' && 'h-11 px-6 text-base',
+                size === 'icon' && 'h-9 w-9 p-0',
+                className
+            )}
+            {...props}
+        >
+            {children}
+        </AriaButton>
+    );
+}
+
+function Input({
+    className,
+    ...props
+}: React.InputHTMLAttributes<HTMLInputElement>) {
+    return (
+        <input
+            className={cn(
+                'flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm',
+                'placeholder:text-slate-400 hover:border-slate-300',
+                'focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1',
+                'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400',
+                className
+            )}
+            {...props}
+        />
+    );
+}
 
 interface AccountCodeSelectorProps {
     value: string;
