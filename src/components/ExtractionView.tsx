@@ -288,34 +288,77 @@ export function ExtractionView() {
         );
     }
 
-	    // Render Detail/Extraction View (loading / error state with back button)
-	    if (extractMutation.isPending || !extractedBill) {
-	        const message = extractMutation.isPending
-	            ? 'Analyzing email and extracting bill data...'
-	            : 'Failed to extract bill data. Please go back and select another email.';
+    // Render Detail/Extraction View (loading / error state with back button)
+    if (extractMutation.isPending || !extractedBill) {
+        const isLoading = extractMutation.isPending;
+        const hasError = extractMutation.isError;
 
-	        return (
-	            <div className="h-full flex flex-col bg-slate-50">
-	                <div className="flex items-center justify-between border-b bg-white px-4 py-3">
-	                    <div className="flex items-center gap-2">
-	                        <button
-	                            onClick={handleBack}
-	                            className="p-1 hover:bg-slate-100 rounded-full transition-colors"
-	                            title="Back to list"
-	                        >
-	                            <ArrowLeft className="h-4 w-4 text-gray-600" />
-	                        </button>
-	                        <span className="text-sm font-semibold text-gray-900">Bill Details</span>
-	                    </div>
-	                </div>
+        return (
+            <div className="h-full flex flex-col bg-gradient-to-b from-slate-50 to-slate-100">
+                <div className="flex items-center justify-between border-b border-slate-200 bg-white/80 backdrop-blur-sm px-4 py-3">
+                    <div className="flex items-center gap-2">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={handleBack}
+                            title="Back to list"
+                        >
+                            <ArrowLeft className="h-4 w-4" />
+                        </Button>
+                        <span className="text-sm font-semibold text-slate-900">Bill Details</span>
+                    </div>
+                </div>
 
-	                <div className="flex-1 flex flex-col items-center justify-center px-4">
-	                    <LoadingSpinner />
-	                    <p className="mt-4 text-center text-sm text-gray-600">{message}</p>
-	                </div>
-	            </div>
-	        );
-	    }
+                <div className="flex-1 flex flex-col items-center justify-center px-6">
+                    {isLoading ? (
+                        <Card className="max-w-xs animate-scale-in">
+                            <CardContent className="flex flex-col items-center py-8">
+                                <LoadingSpinner size="lg" className="mb-4" />
+                                <h3 className="text-base font-semibold text-slate-900 mb-2">Extracting Bill Data</h3>
+                                <p className="text-sm text-slate-500 text-center">
+                                    Analyzing email content and identifying bill fields...
+                                </p>
+                                <div className="mt-4 flex items-center gap-2 text-xs text-slate-400">
+                                    <div className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" />
+                                    <span>This may take a few seconds</span>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    ) : hasError ? (
+                        <Card className="max-w-xs animate-scale-in">
+                            <CardContent className="flex flex-col items-center py-8">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100 mb-4">
+                                    <AlertTriangle className="h-6 w-6 text-red-600" />
+                                </div>
+                                <h3 className="text-base font-semibold text-slate-900 mb-2">Extraction Failed</h3>
+                                <p className="text-sm text-slate-500 text-center mb-4">
+                                    {extractMutation.error?.message || 'Unable to extract bill data from this email.'}
+                                </p>
+                                <div className="flex gap-2">
+                                    <Button variant="outline" onClick={handleBack}>
+                                        Go Back
+                                    </Button>
+                                    <Button onClick={() => selectedMessageId && extractMutation.mutate(selectedMessageId)}>
+                                        <RefreshCw className="h-4 w-4" />
+                                        Retry
+                                    </Button>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    ) : (
+                        <Card className="max-w-xs">
+                            <CardContent className="flex flex-col items-center py-8">
+                                <p className="text-sm text-slate-500">No bill data available.</p>
+                                <Button variant="outline" onClick={handleBack} className="mt-4">
+                                    Go Back
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    )}
+                </div>
+            </div>
+        );
+    }
 
 	// Average confidence
 	const avgConfidence = extractedBill.confidence
@@ -425,42 +468,55 @@ export function ExtractionView() {
 	    }
 	};
 
-	return (
-        <div className="h-full flex flex-col bg-slate-50">
+    return (
+        <div className="h-full flex flex-col bg-gradient-to-b from-slate-50 to-slate-100">
             {/* Header */}
-            <div className="flex items-center justify-between border-b bg-white px-4 py-3">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-white/80 backdrop-blur-sm px-4 py-3">
                 <div className="flex items-center gap-2">
-                    <button
+                    <Button
+                        variant="ghost"
+                        size="icon"
                         onClick={handleBack}
-                        className="p-1 hover:bg-slate-100 rounded-full transition-colors"
                         title="Back to list"
                     >
-                        <ArrowLeft className="h-4 w-4 text-gray-600" />
-                    </button>
-	                    <div className="flex flex-col">
-	                        <span className="text-sm font-semibold text-gray-900">Bill Details</span>
-	                    </div>
-	                </div>
-	                <div className="flex items-center gap-2">
-	                    {avgConfidence > 0 && (
-	                        <span className="inline-flex items-center rounded-full border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-	                            Avg confidence {avgConfidence}%
-	                        </span>
-	                    )}
-	                    <button
-	                        type="button"
-	                        className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
-	                        onClick={() => handleCopyCsv('row')}
-	                        disabled={missingRequiredCount > 0}
-	                        title={
-	                            missingRequiredCount > 0
-	                                ? 'Fill all required fields before copying the CSV row'
-	                                : 'Copy CSV row to clipboard'
-	                        }
-	                    >
-	                        Copy CSV row
-	                    </button>
-	                </div>
+                        <ArrowLeft className="h-4 w-4" />
+                    </Button>
+                    <div className="flex items-center gap-2">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600">
+                            <FileSpreadsheet className="h-4 w-4 text-white" />
+                        </div>
+                        <span className="text-sm font-semibold text-slate-900">Bill Details</span>
+                    </div>
+                </div>
+                <div className="flex items-center gap-2">
+                    {avgConfidence > 0 && (
+                        <Badge variant={avgConfidence >= 80 ? 'success' : avgConfidence >= 60 ? 'warning' : 'error'}>
+                            {avgConfidence}% confidence
+                        </Badge>
+                    )}
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => selectedMessageId && extractMutation.mutate(selectedMessageId)}
+                        disabled={extractMutation.isPending}
+                        title="Re-extract bill data"
+                    >
+                        <RefreshCw className={cn('h-4 w-4', extractMutation.isPending && 'animate-spin')} />
+                        Re-extract
+                    </Button>
+                    <Button
+                        size="sm"
+                        onClick={() => handleCopyCsv('row')}
+                        disabled={missingRequiredCount > 0}
+                        title={
+                            missingRequiredCount > 0
+                                ? 'Fill all required fields before copying the CSV row'
+                                : 'Copy CSV row to clipboard'
+                        }
+                    >
+                        Copy CSV
+                    </Button>
+                </div>
             </div>
 
             {/* Main scrollable area */}
@@ -499,212 +555,224 @@ export function ExtractionView() {
                 )}
 
                 {/* Status and warnings */}
-                <div className="space-y-2">
-                    {lowConfidenceFields.length > 0 && (
-                        <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
-                            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" />
-                            <div className="text-xs text-amber-800">
-                                <p className="font-semibold">
-                                    Low confidence fields:
-                                </p>
-                                <p className="mt-0.5 break-words">
-                                    {lowConfidenceFields.map(([field]) => field).join(', ')}
-                                </p>
+                {lowConfidenceFields.length > 0 && (
+                    <Card className="border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50">
+                        <CardContent className="flex gap-3 py-3">
+                            <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-amber-100">
+                                <AlertTriangle className="h-4 w-4 text-amber-600" />
                             </div>
-                        </div>
-                    )}
-                </div>
+                            <div className="flex-1">
+                                <p className="text-sm font-semibold text-amber-900">
+                                    Low confidence fields detected
+                                </p>
+                                <p className="mt-1 text-xs text-amber-700">
+                                    Please review these fields carefully:
+                                </p>
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                    {lowConfidenceFields.map(([field, score]) => (
+                                        <Badge key={field} variant="warning" className="text-[10px]">
+                                            {field}: {score as number}%
+                                        </Badge>
+                                    ))}
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
 
                 {/* Bill overview */}
-                <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-3">
-                    <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-900">
-                            Bill overview
-                        </h2>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                        <div className="text-gray-500">Vendor</div>
-                        <div className="font-medium text-gray-900">{extractedBill.contactName}</div>
-
-                        <div className="text-gray-500">Invoice #</div>
-                        <div className="font-medium text-gray-900">{extractedBill.invoiceNumber}</div>
-
-                        <div className="text-gray-500">Invoice Date</div>
-                        <div className="text-gray-900">{extractedBill.date}</div>
-
-                        <div className="text-gray-500">Amount</div>
-                        <div className="font-semibold text-gray-900">
-                            {formatCurrency(extractedBill.total, extractedBill.currencyCode)}
+                <Card>
+                    <CardContent className="p-4 space-y-3">
+                        <div className="flex items-center gap-2">
+                            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-100">
+                                <FileSpreadsheet className="h-3.5 w-3.5 text-slate-600" />
+                            </div>
+                            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-900">
+                                Bill Overview
+                            </h2>
                         </div>
-                    </div>
 
-                    <div>
-                        <div className="mb-1 text-[11px] font-medium text-gray-700">Description</div>
-                        <p className="text-xs leading-snug text-gray-600">{extractedBill.description}</p>
-                    </div>
-                </section>
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                            <div className="text-slate-500">Vendor</div>
+                            <div className="font-medium text-slate-900">{extractedBill.contactName}</div>
 
-	                {/* Required Xero fields (editable) */}
-	                <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-3">
-	                    <div className="flex items-center justify-between gap-2">
-	                        <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-900">
-	                            Required Xero fields
-	                        </h2>
-	                        <span
-	                            className={cn(
-	                                'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
-	                                missingRequiredCount === 0
-	                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-	                                    : 'border-amber-200 bg-amber-50 text-amber-800'
-	                            )}
-	                        >
-	                            {missingRequiredCount === 0
-	                                ? 'All required fields filled'
-	                                : `${filledRequiredCount}/${totalRequiredCount} fields filled`}
-	                        </span>
-	                    </div>
-	                    <p className="text-[11px] text-gray-500">
-	                        These fields are required by Xero for CSV import. You can adjust them here before
-	                        copying the CSV row.
-	                    </p>
+                            <div className="text-slate-500">Invoice #</div>
+                            <div className="font-medium text-slate-900">{extractedBill.invoiceNumber}</div>
 
-	                    <div className="mt-2 space-y-2">
-	                        {REQUIRED_FIELD_CONFIG.map(field => {
-	                            const value = (extractedBill as any)[field.key];
-	                            const filled = isRequiredFieldFilled(field.key, extractedBill);
+                            <div className="text-slate-500">Invoice Date</div>
+                            <div className="text-slate-900">{extractedBill.date}</div>
 
-	                            return (
-	                                <div key={field.key as string} className="space-y-1">
-	                                    <div className="flex items-center justify-between gap-2">
-	                                        <span className="text-[11px] font-medium text-gray-700">
-	                                            {field.label}
-	                                        </span>
-	                                        <span
-	                                            className={cn(
-	                                                'text-[10px]',
-	                                                filled ? 'text-emerald-700' : 'text-rose-600'
-	                                            )}
-	                                        >
-	                                            {filled ? 'OK' : 'Required'}
-	                                        </span>
-	                                    </div>
-	                                    <input
-	                                        type={field.type === 'number' ? 'number' : 'text'}
-	                                        className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-gray-900 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
-	                                        value={value ?? ''}
-	                                        onChange={e => handleRequiredFieldChange(field.key, e.target.value)}
-	                                        placeholder={field.placeholder}
-	                                        inputMode={field.type === 'number' ? 'decimal' : 'text'}
-	                                    />
-	                                </div>
-	                            );
-	                        })}
-	                    </div>
-	                </section>
+                            <div className="text-slate-500">Amount</div>
+                            <div className="font-semibold text-slate-900">
+                                {formatCurrency(extractedBill.total, extractedBill.currencyCode)}
+                            </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-100">
+                            <div className="mb-1 text-[11px] font-medium text-slate-600">Description</div>
+                            <p className="text-xs leading-snug text-slate-700">{extractedBill.description}</p>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                {/* Required Xero fields (editable) */}
+                <Card>
+                    <CardContent className="p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-900">
+                                Required Xero Fields
+                            </h2>
+                            <Badge variant={missingRequiredCount === 0 ? 'success' : 'warning'}>
+                                {missingRequiredCount === 0
+                                    ? 'All fields filled'
+                                    : `${filledRequiredCount}/${totalRequiredCount} filled`}
+                            </Badge>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                            These fields are required by Xero for CSV import. Adjust them before copying.
+                        </p>
+
+                        <div className="mt-2 space-y-3">
+                            {REQUIRED_FIELD_CONFIG.map(field => {
+                                const value = (extractedBill as any)[field.key];
+                                const filled = isRequiredFieldFilled(field.key, extractedBill);
+                                const confidence = extractedBill.confidence?.[field.key as keyof typeof extractedBill.confidence];
+                                const isLowConfidence = typeof confidence === 'number' && confidence < 70;
+
+                                return (
+                                    <div key={field.key as string} className="space-y-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[11px] font-medium text-slate-700">
+                                                {field.label}
+                                            </span>
+                                            <div className="flex items-center gap-1.5">
+                                                {isLowConfidence && (
+                                                    <Badge variant="warning" className="text-[9px] px-1.5">
+                                                        {confidence}%
+                                                    </Badge>
+                                                )}
+                                                <Badge variant={filled ? 'success' : 'error'} className="text-[9px] px-1.5">
+                                                    {filled ? 'OK' : 'Required'}
+                                                </Badge>
+                                            </div>
+                                        </div>
+                                        <input
+                                            type={field.type === 'number' ? 'number' : 'text'}
+                                            className={cn(
+                                                'w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs text-slate-900 shadow-sm transition-colors',
+                                                'focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20',
+                                                isLowConfidence
+                                                    ? 'border-amber-300 bg-amber-50/50'
+                                                    : 'border-slate-200'
+                                            )}
+                                            value={value ?? ''}
+                                            onChange={e => handleRequiredFieldChange(field.key, e.target.value)}
+                                            placeholder={field.placeholder}
+                                            inputMode={field.type === 'number' ? 'decimal' : 'text'}
+                                        />
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </CardContent>
+                </Card>
 
                 {/* Xero CSV fields preview */}
-                <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-3">
-                    <div className="flex items-start justify-between gap-2">
+                <Card>
+                    <CardContent className="p-4 space-y-3">
                         <div className="flex items-center gap-2">
-                            <div className="flex h-6 w-6 items-center justify-center rounded-full border border-sky-100 bg-sky-50">
+                            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-sky-100">
                                 <FileSpreadsheet className="h-3.5 w-3.5 text-sky-600" />
                             </div>
-                            <div className="flex flex-col">
-                                <h2 className="text-xs font-semibold text-gray-900">Xero CSV fields</h2>
+                            <h2 className="text-xs font-semibold text-slate-900">Xero CSV Fields</h2>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-y-1.5 text-[11px]">
+                            {csvPreviewFields.map(field => {
+                                const isRequired = field.label.startsWith('*');
+                                const rawValue = field.value ?? '';
+                                const isEmpty = rawValue === '' || rawValue === undefined || rawValue === null;
+
+                                const displayValue = isEmpty
+                                    ? isRequired
+                                        ? '[required]'
+                                        : '[empty]'
+                                    : String(rawValue);
+
+                                return (
+                                    <div
+                                        key={field.label}
+                                        className="flex items-start justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50 transition-colors"
+                                    >
+                                        <Badge
+                                            variant={isRequired ? 'error' : 'outline'}
+                                            className="text-[9px] flex-shrink-0"
+                                        >
+                                            {field.label}
+                                        </Badge>
+                                        <span
+                                            className={cn(
+                                                'flex-1 text-right break-all text-slate-700',
+                                                isEmpty && isRequired && 'text-rose-600 font-medium',
+                                                isEmpty && !isRequired && 'text-slate-400'
+                                            )}
+                                        >
+                                            {displayValue}
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </CardContent>
+                </Card>
+
+                {/* Raw CSV preview & copy */}
+                <Card>
+                    <CardContent className="p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <div>
+                                <h2 className="text-xs font-semibold text-slate-900">Raw CSV Preview</h2>
+                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                    Header and row in Xero import format
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleCopyCsv('header')}
+                                >
+                                    Copy Header
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    onClick={() => handleCopyCsv('row')}
+                                    disabled={missingRequiredCount > 0}
+                                >
+                                    Copy Row
+                                </Button>
                             </div>
                         </div>
-                    </div>
 
-                    <div className="mt-1 grid grid-cols-1 gap-y-1.5 text-[11px]">
-                        {csvPreviewFields.map(field => {
-                            const isRequired = field.label.startsWith('*');
-                            const rawValue = field.value ?? '';
-                            const isEmpty = rawValue === '' || rawValue === undefined || rawValue === null;
-
-                            const displayValue = isEmpty
-                                ? isRequired
-                                    ? '[required]'
-                                    : '[empty]'
-                                : String(rawValue);
-
-                            return (
-                                <div
-                                    key={field.label}
-                                    className="flex items-start justify-between gap-2 rounded-md px-2 py-1 hover:bg-slate-50"
-                                >
-                                    <span
-                                        className={cn(
-                                            'inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px]',
-                                            isRequired
-                                                ? 'border-rose-200 bg-rose-50 text-rose-700'
-                                                : 'border-slate-200 bg-slate-50 text-slate-700'
-                                        )}
-                                    >
-                                        {field.label}
-                                    </span>
-                                    <span
-                                        className={cn(
-                                            'flex-1 text-right break-all',
-                                            isEmpty && isRequired && 'text-rose-600',
-                                            isEmpty && !isRequired && 'text-slate-400'
-                                        )}
-                                    >
-                                        {displayValue}
-                                    </span>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
-
-	                {/* Raw CSV preview & copy */}
-	                <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-3">
-	                    <div className="flex items-center justify-between gap-2">
-	                        <div className="flex flex-col">
-	                            <h2 className="text-xs font-semibold text-gray-900">Raw CSV preview</h2>
-	                            <p className="text-[11px] text-gray-500">
-	                                Header and single row in Xero import format. Use this when pasting into a CSV
-	                                template.
-	                            </p>
-	                        </div>
-	                        <div className="flex items-center gap-1.5">
-	                            <button
-	                                type="button"
-	                                className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-	                                onClick={() => handleCopyCsv('header')}
-	                            >
-	                                Copy header
-	                            </button>
-	                            <button
-	                                type="button"
-	                                className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
-	                                onClick={() => handleCopyCsv('row')}
-	                                disabled={missingRequiredCount > 0}
-	                            >
-	                                Copy row
-	                            </button>
-	                        </div>
-	                    </div>
-
-	                    <div className="mt-1 space-y-1 rounded-md bg-slate-900 px-2.5 py-2 text-[11px] font-mono text-slate-50">
-	                        <div className="truncate" title={csvHeaderRow}>
-	                            {csvHeaderRow}
-	                        </div>
-	                        <div
-	                            className={cn('truncate', missingRequiredCount > 0 && 'opacity-70')}
-	                            title={csvRow}
-	                        >
-	                            {csvRow}
-	                        </div>
-	                        {missingRequiredCount > 0 && (
-	                            <p className="mt-1 text-[10px] text-amber-200">
-	                                {missingRequiredCount} required fields are still empty. Fill them above to
-	                                enable copying the CSV row.
-	                            </p>
-	                        )}
-	                    </div>
-	                </section>
+                        <div className="space-y-1 rounded-lg bg-slate-900 px-3 py-2.5 text-[11px] font-mono text-slate-50 overflow-hidden">
+                            <div className="truncate text-slate-400" title={csvHeaderRow}>
+                                {csvHeaderRow}
+                            </div>
+                            <div
+                                className={cn('truncate', missingRequiredCount > 0 && 'opacity-60')}
+                                title={csvRow}
+                            >
+                                {csvRow}
+                            </div>
+                            {missingRequiredCount > 0 && (
+                                <p className="mt-2 text-[10px] text-amber-300 flex items-center gap-1.5">
+                                    <AlertTriangle className="h-3 w-3" />
+                                    {missingRequiredCount} required field{missingRequiredCount > 1 ? 's' : ''} missing
+                                </p>
+                            )}
+                        </div>
+                    </CardContent>
+                </Card>
             </div>
         </div>
     );
