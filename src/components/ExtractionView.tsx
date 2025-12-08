@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardContent } from '@/components/ui/Card';
+import { Select } from '@/components/ui/Select';
 import { extractBillData } from '@/lib/llm';
 import { validateExtraction } from '@/lib/validation';
 import { cn, formatCurrency } from '@/lib/utils';
@@ -68,13 +69,13 @@ function escapeCsv(value: string): string {
 }
 
 const LABEL_FILTER_OPTIONS = [
-    { id: 'ALL', label: 'All' },
-    { id: 'INBOX', label: 'Inbox' },
-    { id: 'UNREAD', label: 'Unread' },
-    { id: 'STARRED', label: 'Starred' }
+    { value: 'ALL', label: 'All' },
+    { value: 'INBOX', label: 'Inbox' },
+    { value: 'UNREAD', label: 'Unread' },
+    { value: 'STARRED', label: 'Starred' }
 ] as const;
 
-type LabelFilterId = (typeof LABEL_FILTER_OPTIONS)[number]['id'];
+type LabelFilterId = (typeof LABEL_FILTER_OPTIONS)[number]['value'];
 
 export function ExtractionView() {
     const [view, setView] = useState<'list' | 'detail'>('list');
@@ -222,17 +223,12 @@ export function ExtractionView() {
                         <h2 className="text-sm font-semibold text-slate-900">Recent Emails</h2>
                     </div>
                     <div className="flex items-center gap-2">
-                        <select
+                        <Select
                             value={labelFilter}
-                            onChange={e => setLabelFilter(e.target.value as LabelFilterId)}
-                            className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 hover:border-slate-300 transition-colors"
-                        >
-                            {LABEL_FILTER_OPTIONS.map(option => (
-                                <option key={option.id} value={option.id}>
-                                    {option.label}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={(value) => setLabelFilter(value as LabelFilterId)}
+                            options={[...LABEL_FILTER_OPTIONS]}
+                            className="h-8 w-24 text-xs"
+                        />
                         <Button
                             variant="ghost"
                             size="icon"

@@ -191,7 +191,7 @@ export function SettingsPanel() {
                 <Select
                     label="Provider"
                     value={provider}
-                    onChange={(e) => setProvider(e.target.value as 'openai' | 'gemini' | 'openrouter')}
+                    onChange={(value) => setProvider(value as 'openai' | 'gemini' | 'openrouter')}
                     options={[
                         { value: 'openrouter', label: 'OpenRouter' },
                         { value: 'gemini', label: 'Gemini' },
@@ -203,7 +203,7 @@ export function SettingsPanel() {
                     <Select
                         label="Model"
                         value={model}
-                        onChange={(e) => setModel(e.target.value)}
+                        onChange={(value) => setModel(value)}
                         options={OPENROUTER_MODELS}
                     />
                 )}
