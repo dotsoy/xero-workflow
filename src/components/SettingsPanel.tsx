@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Settings, CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -19,14 +19,42 @@ const OPENROUTER_MODELS = [
 ];
 
 export function SettingsPanel() {
-    const [isOpen, setIsOpen] = useState(false);
-    const [provider, setProvider] = useState<'openai' | 'gemini' | 'openrouter'>('openrouter');
-    const [apiKey, setApiKey] = useState('');
+	    const [isOpen, setIsOpen] = useState(false);
+	    const [provider, setProvider] = useState<'openai' | 'gemini' | 'openrouter'>('openrouter');
+	    const [apiKey, setApiKey] = useState('');
 	    const [model, setModel] = useState('z-ai/glm-4.5-air:free');
-    const [validationStatus, setValidationStatus] = useState<'idle' | 'validating' | 'success' | 'error'>('idle');
-    const [validationError, setValidationError] = useState<string>('');
-    const [validationResult, setValidationResult] = useState<ApiKeyValidationResult | null>(null);
-    const queryClient = useQueryClient();
+	    const [existingSettings, setExistingSettings] = useState<LLMSettings | null>(null);
+	    const [validationStatus, setValidationStatus] = useState<'idle' | 'validating' | 'success' | 'error'>('idle');
+	    const [validationError, setValidationError] = useState<string>('');
+	    const [validationResult, setValidationResult] = useState<ApiKeyValidationResult | null>(null);
+	    const queryClient = useQueryClient();
+
+	    // Load existing LLM settings when the panel is opened so the user doesn't
+	    // have to re-enter the API key every time. For security we don't
+	    // repopulate the key into the input, but we reuse it on save if the
+	    // provider stays the same.
+	    useEffect(() => {
+	        if (!isOpen) return;
+
+	        let cancelled = false;
+	        (async () => {
+	            try {
+	                const stored = await llmSettings.get();
+	                if (!stored || cancelled) return;
+	                setExistingSettings(stored);
+	                setProvider(stored.provider);
+	                if (stored.model) {
+	                    setModel(stored.model);
+	                }
+	            } catch (error) {
+	                console.warn('[GmailToXero] [Settings] Failed to load stored LLM settings', error);
+	            }
+	        })();
+
+	        return () => {
+	            cancelled = true;
+	        };
+	    }, [isOpen]);
 
     const saveMutation = useMutation({
         mutationFn: async (settings: LLMSettings) => {
@@ -47,19 +75,34 @@ export function SettingsPanel() {
         }
     });
 
-    const handleSave = async () => {
-		console.log('[GmailToXero] [Settings] handleSave called', { provider, model, hasApiKey: !!apiKey.trim() });
-        if (!apiKey.trim()) return;
+	    const handleSave = async () => {
+	        const trimmed = apiKey.trim();
+	        const existingKey =
+	            existingSettings && existingSettings.provider === provider
+	                ? existingSettings.apiKey
+	                : '';
+	        const effectiveApiKey = trimmed || existingKey;
 
-        // Validate OpenRouter API key before saving
-        if (provider === 'openrouter') {
-			console.log('[GmailToXero] [Settings] Provider is OpenRouter, starting API key validation');
+	        console.log('[GmailToXero] [Settings] handleSave called', {
+	            provider,
+	            model,
+	            hasTypedApiKey: !!trimmed,
+	            hasExistingApiKey: !!existingKey
+	        });
+
+	        if (!effectiveApiKey) {
+	            return;
+	        }
+
+	        // Validate OpenRouter API key before saving when user typed a new key.
+	        if (provider === 'openrouter' && trimmed) {
+				console.log('[GmailToXero] [Settings] Provider is OpenRouter, starting API key validation');
             setValidationStatus('validating');
             setValidationError('');
             setValidationResult(null);
 
-			const result = await validateOpenRouterApiKey(apiKey, model);
-			console.log('[GmailToXero] [Settings] OpenRouter API key validation result', result);
+				const result = await validateOpenRouterApiKey(trimmed, model);
+				console.log('[GmailToXero] [Settings] OpenRouter API key validation result', result);
 
             if (!result.valid) {
 				console.warn('[GmailToXero] [Settings] OpenRouter API key validation failed');
@@ -72,16 +115,19 @@ export function SettingsPanel() {
             setValidationStatus('success');
             setValidationResult(result);
 
-            // 延迟保存，让用户看到验证结果
-            setTimeout(() => {
-				console.log('[GmailToXero] [Settings] Validation succeeded, saving OpenRouter settings after delay');
-                const settings: LLMSettings = { provider, apiKey, model };
-                saveMutation.mutate(settings);
-            }, 1500);
+		            // 延迟保存，让用户看到验证结果
+		            setTimeout(() => {
+					console.log('[GmailToXero] [Settings] Validation succeeded, saving OpenRouter settings after delay');
+		                const settings: LLMSettings = { provider, apiKey: trimmed, model };
+		                saveMutation.mutate(settings);
+		            }, 1500);
             return;
         }
 
-        const settings: LLMSettings = { provider, apiKey };
+	        const settings: LLMSettings =
+	            provider === 'openrouter'
+	                ? { provider, apiKey: effectiveApiKey, model }
+	                : { provider, apiKey: effectiveApiKey };
         saveMutation.mutate(settings);
     };
 
@@ -90,6 +136,14 @@ export function SettingsPanel() {
         setValidationError('');
         setValidationResult(null);
     };
+
+	    const hasAnyApiKey =
+	        !!apiKey.trim() ||
+	        !!(
+	            existingSettings &&
+	            existingSettings.provider === provider &&
+	            existingSettings.apiKey
+	        );
 
     if (!isOpen) {
         return (
@@ -179,7 +233,7 @@ export function SettingsPanel() {
                     </p>
                 )}
 
-                {/* Validation status display */}
+	                {/* Validation status display */}
                 {validationStatus === 'error' && (
                     <div className="bg-red-50 border border-red-200 rounded-md p-3 space-y-2">
                         <div className="flex items-center gap-2 text-red-600 text-sm font-medium">
@@ -189,7 +243,7 @@ export function SettingsPanel() {
                         <p className="text-red-600 text-sm">{validationError}</p>
                     </div>
                 )}
-                {validationStatus === 'success' && validationResult && (
+	                {validationStatus === 'success' && validationResult && (
                     <div className="bg-green-50 border border-green-200 rounded-md p-3 space-y-2">
                         <div className="flex items-center gap-2 text-green-600 text-sm font-medium">
                             <CheckCircle className="h-4 w-4" />
@@ -211,26 +265,26 @@ export function SettingsPanel() {
                                 Token 使用: {validationResult.usage.totalTokens}
                                 (输入: {validationResult.usage.promptTokens}, 输出: {validationResult.usage.completionTokens})
                             </p>
-                        )}
-                    </div>
-                )}
+	                        )}
+	                    </div>
+	                )}
 
-                <Button
-                    onClick={handleSave}
-                    disabled={!apiKey.trim() || saveMutation.isPending || validationStatus === 'validating'}
-                    className="w-full"
-                >
-                    {validationStatus === 'validating' ? (
-                        <span className="flex items-center gap-2">
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                            验证中...
-                        </span>
-                    ) : saveMutation.isPending ? (
-                        '保存中...'
-                    ) : (
-                        '保存设置'
-                    )}
-                </Button>
+	                <Button
+	                    onClick={handleSave}
+	                    disabled={!hasAnyApiKey || saveMutation.isPending || validationStatus === 'validating'}
+	                    className="w-full"
+	                >
+	                    {validationStatus === 'validating' ? (
+	                        <span className="flex items-center gap-2">
+	                            <Loader2 className="h-4 w-4 animate-spin" />
+	                            验证中...
+	                        </span>
+	                    ) : saveMutation.isPending ? (
+	                        '保存中...'
+	                    ) : (
+	                        '保存设置'
+	                    )}
+	                </Button>
             </div>
         </div>
     );

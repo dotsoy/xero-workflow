@@ -16,6 +16,7 @@ import { generateXeroCSV, downloadCSV } from '@/lib/csv';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { useToast } from '@/components/ui/Toast';
 import type { XeroBill } from '@/lib/types';
 
 const columnHelper = createColumnHelper<XeroBill>();
@@ -84,6 +85,8 @@ const columns = [
 export function HistoryTable() {
     const [sorting, setSorting] = useState<SortingState>([]);
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+	    const [isExportingAll, setIsExportingAll] = useState(false);
+	    const { showToast } = useToast();
 
     const { data: bills = [], isLoading } = useQuery({
         queryKey: ['bills'],
@@ -105,10 +108,20 @@ export function HistoryTable() {
         getFilteredRowModel: getFilteredRowModel()
     });
 
-    const handleExportAll = () => {
-        const csv = generateXeroCSV(bills);
-        downloadCSV(csv, `xero-bills-${new Date().toISOString().split('T')[0]}.csv`);
-    };
+	    const handleExportAll = () => {
+	        if (!bills.length) return;
+	        setIsExportingAll(true);
+	        try {
+	            const csv = generateXeroCSV(bills);
+	            downloadCSV(csv, `xero-bills-${new Date().toISOString().split('T')[0]}.csv`);
+	            showToast('success', `Exported ${bills.length} bill${bills.length !== 1 ? 's' : ''} to CSV`);
+	        } catch (error: any) {
+	            console.error('[GmailToXero] [History] Failed to export all bills', error);
+	            showToast('error', 'Failed to export CSV. Please try again.');
+	        } finally {
+	            setIsExportingAll(false);
+	        }
+	    };
 
     if (isLoading) {
         return <LoadingSpinner className="py-12" />;
@@ -131,10 +144,10 @@ export function HistoryTable() {
                 <h2 className="text-lg font-semibold">
                     {bills.length} Bill{bills.length !== 1 ? 's' : ''}
                 </h2>
-                <Button onClick={handleExportAll}>
-                    <Download className="h-4 w-4 mr-2" />
-                    Export All ({bills.length})
-                </Button>
+	                <Button onClick={handleExportAll} disabled={isExportingAll}>
+	                    <Download className="h-4 w-4 mr-2" />
+	                    {isExportingAll ? 'Exporting…' : `Export All (${bills.length})`}
+	                </Button>
             </div>
 
             <div className="border rounded-lg overflow-hidden">

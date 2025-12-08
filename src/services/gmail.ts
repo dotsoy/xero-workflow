@@ -99,10 +99,15 @@ export class GmailService {
         return response;
     }
 
-    async listMessages(maxResults: number = 10): Promise<GmailMessageSummary[]> {
-        // q: 'category:primary' or just list all
-        const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${maxResults}`;
-        const response = await this.fetchWithAuth(url);
+	    async listMessages(maxResults: number = 10, labelIds?: string[]): Promise<GmailMessageSummary[]> {
+	        const params = new URLSearchParams({ maxResults: String(maxResults) });
+	        if (labelIds && labelIds.length > 0) {
+	            for (const id of labelIds) {
+	                params.append('labelIds', id);
+	            }
+	        }
+	        const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`;
+	        const response = await this.fetchWithAuth(url);
         const data = await response.json();
 
         if (!data.messages) return [];

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { AlertTriangle, FileSpreadsheet, Mail, ArrowLeft, Download, Loader2 } from 'lucide-react';
+import { AlertTriangle, FileSpreadsheet, Mail, ArrowLeft, Download } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/components/ui/Toast';
 import { extractBillData } from '@/lib/llm';
@@ -64,33 +64,44 @@ function escapeCsv(value: string): string {
     return value;
 }
 
+const LABEL_FILTER_OPTIONS = [
+    { id: 'ALL', label: 'All' },
+    { id: 'INBOX', label: 'Inbox' },
+    { id: 'UNREAD', label: 'Unread' },
+    { id: 'STARRED', label: 'Starred' }
+] as const;
+
+type LabelFilterId = (typeof LABEL_FILTER_OPTIONS)[number]['id'];
+
 export function ExtractionView() {
     const [view, setView] = useState<'list' | 'detail'>('list');
     const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
     const [extractedBill, setExtractedBill] = useState<ExtractionResult | null>(null);
     const [gmailContent, setGmailContent] = useState<GmailAPIContent | null>(null);
+	    const [labelFilter, setLabelFilter] = useState<LabelFilterId>('INBOX');
     const { showToast } = useToast();
 
     // Query to list emails
-    const {
-        data: messages,
-        isLoading: isLoadingMessages,
-        error: listError,
-        refetch: refetchMessages
-    } = useQuery({
-        queryKey: ['gmail-messages'],
-        queryFn: async () => {
-            try {
-                return await gmailService.listMessages(10);
-            } catch (error: any) {
-                if (error.message?.includes('token') || error.message?.includes('Auth')) {
-                    throw new Error('AUTH_REQUIRED');
-                }
-                throw error;
-            }
-        },
-        retry: false
-    });
+	    const {
+	        data: messages,
+	        isLoading: isLoadingMessages,
+	        error: listError,
+	        refetch: refetchMessages
+	    } = useQuery({
+	        queryKey: ['gmail-messages', labelFilter],
+	        queryFn: async () => {
+	            try {
+	                const labels = labelFilter === 'ALL' ? undefined : [labelFilter];
+	                return await gmailService.listMessages(10, labels);
+	            } catch (error: any) {
+	                if (error.message?.includes('token') || error.message?.includes('Auth')) {
+	                    throw new Error('AUTH_REQUIRED');
+	                }
+	                throw error;
+	            }
+	        },
+	        retry: false
+	    });
 
     // Mutation to extract bill from a specific message
     const extractMutation = useMutation({
@@ -134,7 +145,7 @@ export function ExtractionView() {
         }
     });
 
-    const handleConnect = async () => {
+	    const handleConnect = async () => {
         try {
             await gmailService.getAuthToken(true);
             refetchMessages();
@@ -143,13 +154,13 @@ export function ExtractionView() {
         }
     };
 
-    const handleSelectMessage = (messageId: string) => {
+	    const handleSelectMessage = (messageId: string) => {
         setSelectedMessageId(messageId);
         setView('detail');
         extractMutation.mutate(messageId);
     };
 
-    const handleBack = () => {
+	    const handleBack = () => {
         setView('list');
         setSelectedMessageId(null);
         setExtractedBill(null);
@@ -194,64 +205,95 @@ export function ExtractionView() {
         );
     }
 
-    // Render List View
-    if (view === 'list') {
-        return (
-            <div className="h-full flex flex-col bg-slate-50">
-                <div className="border-b bg-white px-4 py-3">
-                    <h2 className="text-sm font-semibold text-gray-900">Recent Emails</h2>
-                </div>
+	    // Render List View
+	    if (view === 'list') {
+	        return (
+	            <div className="h-full flex flex-col bg-slate-50">
+	                <div className="border-b bg-white px-4 py-3 flex items-center justify-between gap-2">
+	                    <h2 className="text-sm font-semibold text-gray-900">Recent Emails</h2>
+	                    <div className="flex items-center gap-2">
+	                        <span className="text-[11px] text-gray-500">Filter</span>
+	                        <select
+	                            value={labelFilter}
+	                            onChange={e => setLabelFilter(e.target.value as LabelFilterId)}
+	                            className="rounded-md border border-gray-300 bg-white px-2 py-1 text-[11px] text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
+	                        >
+	                            {LABEL_FILTER_OPTIONS.map(option => (
+	                                <option key={option.id} value={option.id}>
+	                                    {option.label}
+	                                </option>
+	                            ))}
+	                        </select>
+	                    </div>
+	                </div>
 
-                {isLoadingMessages ? (
-                    <div className="flex flex-1 items-center justify-center">
-                        <LoadingSpinner />
-                    </div>
-                ) : (
-                    <div className="flex-1 overflow-y-auto p-2 space-y-2">
-                        {messages?.map((msg: GmailMessageSummary) => (
-                            <div
-                                key={msg.id}
-                                onClick={() => handleSelectMessage(msg.id)}
-                                className="cursor-pointer rounded-lg border border-gray-200 bg-white p-3 hover:border-blue-300 hover:shadow-sm transition-all"
-                            >
-                                <div className="mb-1 flex justify-between">
-                                    <span className="font-medium text-gray-900 text-xs truncate max-w-[70%]">
-                                        {msg.from}
-                                    </span>
-                                    <span className="text-[10px] text-gray-500">
-                                        {new Date(Number(msg.internalDate)).toLocaleDateString()}
-                                    </span>
-                                </div>
-                                <div className="text-sm font-medium text-gray-800 truncate mb-1">
-                                    {msg.subject}
-                                </div>
-                                <div className="text-xs text-gray-500 truncate">
-                                    {msg.snippet}
-                                </div>
-                            </div>
-                        ))}
-                        {messages?.length === 0 && (
-                            <div className="text-center text-sm text-gray-500 mt-10">
-                                No emails found.
-                            </div>
-                        )}
-                    </div>
-                )}
-            </div>
-        );
-    }
+	                {isLoadingMessages ? (
+	                    <div className="flex flex-1 items-center justify-center">
+	                        <LoadingSpinner />
+	                    </div>
+	                ) : (
+	                    <div className="flex-1 overflow-y-auto p-2 space-y-2">
+	                        {messages?.map((msg: GmailMessageSummary) => (
+	                            <div
+	                                key={msg.id}
+	                                onClick={() => handleSelectMessage(msg.id)}
+	                                className="cursor-pointer rounded-lg border border-gray-200 bg-white p-3 hover:border-blue-300 hover:shadow-sm transition-all"
+	                            >
+	                                <div className="mb-1 flex justify-between">
+	                                    <span className="font-medium text-gray-900 text-xs truncate max-w-[70%]">
+	                                        {msg.from}
+	                                    </span>
+	                                    <span className="text-[10px] text-gray-500">
+	                                        {new Date(Number(msg.internalDate)).toLocaleDateString()}
+	                                    </span>
+	                                </div>
+	                                <div className="text-sm font-medium text-gray-800 truncate mb-1">
+	                                    {msg.subject}
+	                                </div>
+	                                <div className="text-xs text-gray-500 truncate">
+	                                    {msg.snippet}
+	                                </div>
+	                            </div>
+	                        ))}
+	                        {messages?.length === 0 && (
+	                            <div className="text-center text-sm text-gray-500 mt-10">
+	                                No emails found for this filter.
+	                            </div>
+	                        )}
+	                    </div>
+	                )}
+	            </div>
+	        );
+	    }
 
-    // Render Detail/Extraction View
-    if (extractMutation.isPending || !extractedBill) {
-        return (
-            <div className="h-full flex flex-col items-center justify-center bg-slate-50 px-4">
-                <LoadingSpinner />
-                <p className="mt-4 text-center text-sm text-gray-600">
-                    Analyzing email and extracting bill data...
-                </p>
-            </div>
-        );
-    }
+	    // Render Detail/Extraction View (loading / error state with back button)
+	    if (extractMutation.isPending || !extractedBill) {
+	        const message = extractMutation.isPending
+	            ? 'Analyzing email and extracting bill data...'
+	            : 'Failed to extract bill data. Please go back and select another email.';
+
+	        return (
+	            <div className="h-full flex flex-col bg-slate-50">
+	                <div className="flex items-center justify-between border-b bg-white px-4 py-3">
+	                    <div className="flex items-center gap-2">
+	                        <button
+	                            onClick={handleBack}
+	                            className="p-1 hover:bg-slate-100 rounded-full transition-colors"
+	                            title="Back to list"
+	                        >
+	                            <ArrowLeft className="h-4 w-4 text-gray-600" />
+	                        </button>
+	                        <span className="text-sm font-semibold text-gray-900">Bill Details</span>
+	                    </div>
+	                </div>
+
+	                <div className="flex-1 flex flex-col items-center justify-center px-4">
+	                    <LoadingSpinner />
+	                    <p className="mt-4 text-center text-sm text-gray-600">{message}</p>
+	                </div>
+	            </div>
+	        );
+	    }
 
 	// Average confidence
 	const avgConfidence = extractedBill.confidence
