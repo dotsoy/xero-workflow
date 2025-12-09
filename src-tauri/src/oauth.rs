@@ -9,7 +9,6 @@ use tauri::State;
 use url::Url;
 
 const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
-const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const REDIRECT_PORT: u16 = 8085;
 const REDIRECT_URI: &str = "http://127.0.0.1:8085/callback";
 const SCOPES: &str = "https://www.googleapis.com/auth/gmail.readonly";
@@ -132,11 +131,5 @@ pub fn clear_tokens(state: State<OAuthState>) {
     *state.tokens.lock().unwrap() = None;
 }
 
-pub fn get_token_url() -> &'static str {
-    GOOGLE_TOKEN_URL
-}
 
-pub fn get_redirect_uri() -> &'static str {
-    REDIRECT_URI
-}
 
