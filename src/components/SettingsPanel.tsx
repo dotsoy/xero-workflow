@@ -47,7 +47,7 @@ function Button({
     );
 }
 
-function Card({ children, className, variant }: { children: React.ReactNode; className?: string; variant?: string }) {
+function Card({ children, className }: { children: React.ReactNode; className?: string; variant?: string }) {
     return (
         <div className={cn('rounded-xl border border-slate-200 bg-white shadow-sm', className)}>
             {children}

@@ -1,3 +1,5 @@
+import { fetch } from '@tauri-apps/plugin-http';
+import { authService } from './auth';
 
 export interface GmailMessageSummary {
     id: string;
@@ -38,54 +40,28 @@ export interface GmailBody {
 }
 
 export class GmailService {
-    private token: string | null = null;
-
-    async getAuthToken(interactive: boolean = true): Promise<string> {
-        return new Promise((resolve, reject) => {
-            chrome.identity.getAuthToken({ interactive }, (result: any) => {
-                if (chrome.runtime.lastError) {
-                    console.error('[GmailService] Auth error:', chrome.runtime.lastError);
-                    reject(chrome.runtime.lastError);
-                    return;
-                }
-                // Handle both string (older types) and object (newer types) return values
-                const token = typeof result === 'string' ? result : result?.token;
-
-                if (token) {
-                    this.token = token;
-                    resolve(token);
-                } else {
-                    reject(new Error('No token received'));
-                }
-            });
-        });
-    }
-
     async ensureAuth(): Promise<string> {
-        if (this.token) return this.token;
-        return this.getAuthToken(false).catch(() => this.getAuthToken(true));
+        return authService.getAccessToken();
     }
 
     private async fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
         const token = await this.ensureAuth();
-        const headers = {
-            ...options.headers,
+        const headers: Record<string, string> = {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json',
         };
 
-        const response = await fetch(url, { ...options, headers });
+        const response = await fetch(url, {
+            ...options,
+            headers
+        });
 
         if (response.status === 401) {
-            // Token might be expired, retry once
-            console.log('[GmailService] 401 Unauthorized, retrying with new token...');
-            await new Promise<void>((resolve) => {
-                chrome.identity.removeCachedAuthToken({ token }, () => resolve());
-            });
-            this.token = null;
+            // Token might be expired, clear and retry
+            console.log('[GmailService] 401 Unauthorized, clearing tokens and retrying...');
+            await authService.clearTokens();
             const newToken = await this.ensureAuth();
-            const newHeaders = {
-                ...options.headers,
+            const newHeaders: Record<string, string> = {
                 'Authorization': `Bearer ${newToken}`,
                 'Content-Type': 'application/json',
             };

@@ -1,7 +1,9 @@
+import { readTextFile, writeTextFile, exists } from '@tauri-apps/plugin-fs';
+import { appDataDir, join } from '@tauri-apps/api/path';
 import type { ExtractionResult } from './types';
 import { OpenRouter } from '@openrouter/sdk';
 
-const SETTINGS_KEY = 'llm_settings';
+const SETTINGS_FILE = 'llm_settings.json';
 
 export interface LLMSettings {
     apiKey: string;
@@ -9,14 +11,29 @@ export interface LLMSettings {
     model?: string; // Optional: for OpenRouter model selection
 }
 
+async function getSettingsPath(): Promise<string> {
+    const appDir = await appDataDir();
+    return join(appDir, SETTINGS_FILE);
+}
+
 export const llmSettings = {
     async get(): Promise<LLMSettings | null> {
-        const result = await chrome.storage.local.get(SETTINGS_KEY);
-        return (result[SETTINGS_KEY] as LLMSettings) || null;
+        try {
+            const path = await getSettingsPath();
+            if (!(await exists(path))) {
+                return null;
+            }
+            const content = await readTextFile(path);
+            return JSON.parse(content) as LLMSettings;
+        } catch (error) {
+            console.error('[LLM] Failed to read settings:', error);
+            return null;
+        }
     },
 
     async set(settings: LLMSettings): Promise<void> {
-        await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
+        const path = await getSettingsPath();
+        await writeTextFile(path, JSON.stringify(settings, null, 2));
     }
 };
 
