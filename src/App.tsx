@@ -15,9 +15,7 @@ function App() {
     return (
         <QueryClientProvider client={queryClient}>
             <ToastProvider>
-                <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
-                    <ExtractionView />
-                </div>
+                <ExtractionView />
             </ToastProvider>
         </QueryClientProvider>
     );
