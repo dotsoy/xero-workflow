@@ -1,10 +1,10 @@
+import { AppShell, NavLink, Badge, ActionIcon, Group, Text, Box } from '@mantine/core';
 import {
     LayoutDashboard,
     Settings,
     Mail,
     Plus
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
 
 interface AppLayoutProps {
     children: React.ReactNode;
@@ -22,70 +22,93 @@ export function AppLayout({
     isConnected = false
 }: AppLayoutProps) {
     return (
-        <div className="flex h-screen w-full overflow-hidden bg-[#FAFBFC]">
-            {/* Sidebar */}
-            <aside className="flex flex-col w-64 border-r border-[#DFE1E6] bg-white h-full flex-shrink-0 z-20">
+        <AppShell
+            header={{ height: 0 }}
+            navbar={{
+                width: 280,
+                breakpoint: 'sm',
+            }}
+            padding="md"
+        >
+            <AppShell.Navbar p="md">
                 {/* Logo Area */}
-                <div className="h-16 flex items-center px-6 border-b border-[#EBECF0]">
-                    <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0052CC]">
-                            <Mail className="h-5 w-5 text-white" />
-                        </div>
-                        <span className="font-bold text-lg text-[#253858]">
-                            Xero<span className="text-[#0052CC]">Flow</span>
-                        </span>
-                    </div>
-                </div>
+                <AppShell.Section>
+                    <Group gap="sm" mb="xl">
+                        <Box
+                            style={{
+                                width: 44,
+                                height: 44,
+                                borderRadius: '12px',
+                                background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                            }}
+                        >
+                            <Mail size={24} color="white" />
+                        </Box>
+                        <Text size="xl" fw={800}>
+                            Xero<Text span c="violet" inherit>Flow</Text>
+                        </Text>
+                    </Group>
+                </AppShell.Section>
 
                 {/* Navigation */}
-                <div className="flex-1 flex flex-col gap-1 p-4 overflow-y-auto">
-                    <div className="text-xs font-bold uppercase tracking-wider text-[#7A869A] px-3 py-2">
+                <AppShell.Section grow>
+                    <Text size="xs" tt="uppercase" fw={700} c="dimmed" mb="xs">
                         Workspace
-                    </div>
+                    </Text>
+                    <NavLink
+                        label="Emails & Bills"
+                        leftSection={<LayoutDashboard size={20} />}
+                        active
+                        variant="filled"
+                    />
+                </AppShell.Section>
 
-                    <button className="flex items-center gap-3 px-3 py-2.5 rounded bg-[#DEEBFF] text-[#0747A6] font-semibold text-sm transition-colors">
-                        <LayoutDashboard className="h-5 w-5" />
-                        <span>Emails & Bills</span>
-                    </button>
-                </div>
-
-                {/* Footer / Account */}
-                <div className="p-4 border-t border-[#EBECF0]">
+                {/* Footer */}
+                <AppShell.Section>
                     {isConnected ? (
-                        <div className="flex flex-col gap-3">
-                            <div className="flex items-center gap-3 px-3 py-2.5 rounded border border-[#DFE1E6] bg-[#E3FCEF]">
-                                <div className="h-6 w-6 rounded-full bg-[#00875A] flex items-center justify-center">
-                                    <div className="h-2 w-2 rounded-full bg-white" />
-                                </div>
-                                <span className="text-sm font-semibold text-[#006644] truncate flex-1">
-                                    Gmail Connected
-                                </span>
-                            </div>
-                        </div>
-                    ) : (
-                        <button
-                            onClick={onConnect}
-                            className="flex w-full items-center justify-center gap-2 px-4 py-2.5 rounded bg-[#0052CC] text-white hover:bg-[#0747A6] transition-all font-semibold text-sm shadow-sm"
+                        <Badge
+                            size="lg"
+                            variant="light"
+                            color="teal"
+                            fullWidth
+                            leftSection={
+                                <Box
+                                    style={{
+                                        width: 8,
+                                        height: 8,
+                                        borderRadius: '50%',
+                                        backgroundColor: 'var(--mantine-color-teal-6)',
+                                    }}
+                                />
+                            }
                         >
-                            <Plus className="h-4 w-4" />
-                            <span>Connect Gmail</span>
-                        </button>
+                            Gmail Connected
+                        </Badge>
+                    ) : (
+                        <NavLink
+                            label="Connect Gmail"
+                            leftSection={<Plus size={20} />}
+                            onClick={onConnect}
+                            variant="filled"
+                            color="violet"
+                        />
                     )}
 
-                    <button
+                    <NavLink
+                        label="Settings"
+                        leftSection={<Settings size={20} />}
                         onClick={onToggleSettings}
-                        className="flex w-full items-center gap-3 px-3 py-2.5 mt-2 rounded text-[#505F79] hover:bg-[#EBECF0] font-medium text-sm transition-colors"
-                    >
-                        <Settings className="h-5 w-5" />
-                        <span>Settings</span>
-                    </button>
-                </div>
-            </aside>
+                        mt="sm"
+                    />
+                </AppShell.Section>
+            </AppShell.Navbar>
 
-            {/* Main Content */}
-            <main className="flex-1 flex flex-col min-w-0 bg-[#FAFBFC] relative overflow-hidden">
+            <AppShell.Main>
                 {children}
-            </main>
-        </div>
+            </AppShell.Main>
+        </AppShell>
     );
 }

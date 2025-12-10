@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Settings, CheckCircle, XCircle, Loader2, X, Key, Sparkles } from 'lucide-react';
+import { Drawer, TextInput, Select, Button, Stack, Group, Text, Alert, Badge, Box, PasswordInput, Anchor, Loader } from '@mantine/core';
+import { CheckCircle, XCircle, Key, Sparkles, AlertCircle } from 'lucide-react';
 import { llmSettings, validateOpenRouterApiKey, type LLMSettings, type ApiKeyValidationResult } from '@/lib/llm';
-import { Button, Card, CardHeader, CardTitle, CardContent, Badge, LabelSelect } from './ui/common';
 
 // Models
 const OPENROUTER_MODELS = [
@@ -134,150 +134,147 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
             existingSettings.apiKey
         );
 
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-sm animate-fade-in">
-            <Card className="w-full max-w-md m-4 shadow-xl animate-scale-in">
-                <CardHeader>
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600">
-                                <Sparkles className="h-4 w-4 text-white" />
-                            </div>
-                            <CardTitle>LLM Settings</CardTitle>
-                        </div>
-                        <Button variant="ghost" size="icon" onClick={onClose}>
-                            <X className="h-4 w-4" />
-                        </Button>
-                    </div>
-                </CardHeader>
-
-                <CardContent className="space-y-4">
-                    <div className="space-y-1.5">
-                        <label className="block text-sm font-medium text-slate-700">Provider</label>
-                        <LabelSelect
-                            value={provider}
-                            onChange={(value) => setProvider(value as 'openai' | 'gemini' | 'openrouter')}
-                            options={[
-                                { value: 'openrouter', label: 'OpenRouter' },
-                                { value: 'gemini', label: 'Gemini' },
-                                { value: 'openai', label: 'OpenAI' }
-                            ]}
-                        />
-                    </div>
-
-                    {provider === 'openrouter' && (
-                        <div className="space-y-1.5">
-                            <label className="block text-sm font-medium text-slate-700">Model</label>
-                            <LabelSelect
-                                value={model}
-                                onChange={(value) => setModel(value)}
-                                options={OPENROUTER_MODELS}
-                            />
-                        </div>
-                    )}
-
-                    <div className="space-y-2">
-                        <label className="block text-sm font-medium text-slate-700">
-                            API Key
-                        </label>
-                        {existingSettings &&
-                            existingSettings.provider === provider &&
-                            existingSettings.apiKey &&
-                            !apiKey.trim() && (
-                                <div className="flex items-center gap-2 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2.5">
-                                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100">
-                                        <Key className="h-3 w-3 text-emerald-600" />
-                                    </div>
-                                    <div className="flex-1">
-                                        <span className="text-sm font-medium text-emerald-700">API Key Configured</span>
-                                        <span className="ml-2 font-mono text-xs text-emerald-600">
-                                            {maskApiKey(existingSettings.apiKey)}
-                                        </span>
-                                    </div>
-                                    <Badge variant="success">Active</Badge>
-                                </div>
-                            )}
-                        <input
-                            type="password"
-                            value={apiKey}
-                            onChange={(e) => {
-                                setApiKey(e.target.value);
-                                resetValidation();
-                            }}
-                            placeholder={
-                                existingSettings &&
-                                    existingSettings.provider === provider &&
-                                    existingSettings.apiKey
-                                    ? 'Enter new key to replace...'
-                                    : `Enter your ${provider === 'openrouter'
-                                        ? 'OpenRouter'
-                                        : provider === 'gemini'
-                                            ? 'Gemini'
-                                            : 'OpenAI'
-                                    } API key`
-                            }
-                            className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm transition-colors hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 placeholder:text-slate-400"
-                        />
-                    </div>
-
-                    {provider === 'openrouter' && (
-                        <p className="text-xs text-slate-500">
-                            Get your API key from{' '}
-                            <a
-                                href="https://openrouter.ai/keys"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-blue-600 hover:underline font-medium"
-                            >
-                                openrouter.ai/keys
-                            </a>
-                        </p>
-                    )}
-
-                    {/* Validation status display */}
-                    {validationStatus === 'error' && (
-                        <div className="rounded-lg bg-red-50 border border-red-200 p-3 space-y-2">
-                            <div className="flex items-center gap-2 text-red-700 text-sm font-medium">
-                                <XCircle className="h-4 w-4" />
-                                <span>Validation Failed</span>
-                            </div>
-                            <p className="text-red-600 text-xs">{validationError}</p>
-                        </div>
-                    )}
-                    {validationStatus === 'success' && validationResult && (
-                        <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 space-y-2">
-                            <div className="flex items-center gap-2 text-emerald-700 text-sm font-medium">
-                                <CheckCircle className="h-4 w-4" />
-                                <span>API Key Validated!</span>
-                            </div>
-                            {validationResult.model && (
-                                <p className="text-xs text-emerald-700">
-                                    Model: {validationResult.model}
-                                </p>
-                            )}
-                        </div>
-                    )}
-
-                    <Button
-                        onClick={handleSave}
-                        disabled={!hasAnyApiKey || saveMutation.isPending || validationStatus === 'validating'}
-                        className="w-full"
+        <Drawer
+            opened={isOpen}
+            onClose={onClose}
+            title={
+                <Group gap="sm">
+                    <Box
+                        style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: '8px',
+                            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}
                     >
-                        {validationStatus === 'validating' ? (
-                            <>
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                                Validating...
-                            </>
-                        ) : saveMutation.isPending ? (
-                            'Saving...'
-                        ) : (
-                            'Save Settings'
+                        <Sparkles size={18} color="white" />
+                    </Box>
+                    <Text size="lg" fw={700}>LLM Settings</Text>
+                </Group>
+            }
+            position="right"
+            size="md"
+            padding="xl"
+        >
+            <Stack gap="lg">
+                {/* Provider Selection */}
+                <Select
+                    label="Provider"
+                    description="Choose your LLM provider"
+                    value={provider}
+                    onChange={(value) => setProvider(value as 'openai' | 'gemini' | 'openrouter')}
+                    data={[
+                        { value: 'openrouter', label: 'OpenRouter' },
+                        { value: 'gemini', label: 'Gemini' },
+                        { value: 'openai', label: 'OpenAI' }
+                    ]}
+                />
+
+                {/* Model Selection (OpenRouter only) */}
+                {provider === 'openrouter' && (
+                    <Select
+                        label="Model"
+                        description="Select the AI model to use"
+                        value={model}
+                        onChange={(value) => setModel(value || 'z-ai/glm-4.5-air:free')}
+                        data={OPENROUTER_MODELS}
+                        searchable
+                    />
+                )}
+
+                {/* Existing API Key Display */}
+                {existingSettings &&
+                    existingSettings.provider === provider &&
+                    existingSettings.apiKey &&
+                    !apiKey.trim() && (
+                        <Alert
+                            icon={<Key size={16} />}
+                            title="API Key Configured"
+                            color="teal"
+                            variant="light"
+                        >
+                            <Group justify="space-between">
+                                <Text size="sm" c="dimmed" ff="monospace">
+                                    {maskApiKey(existingSettings.apiKey)}
+                                </Text>
+                                <Badge color="teal" variant="light">Active</Badge>
+                            </Group>
+                        </Alert>
+                    )}
+
+                {/* API Key Input */}
+                <PasswordInput
+                    label="API Key"
+                    description={
+                        existingSettings &&
+                            existingSettings.provider === provider &&
+                            existingSettings.apiKey
+                            ? 'Enter new key to replace existing one'
+                            : `Enter your ${provider === 'openrouter'
+                                ? 'OpenRouter'
+                                : provider === 'gemini'
+                                    ? 'Gemini'
+                                    : 'OpenAI'
+                            } API key`
+                    }
+                    value={apiKey}
+                    onChange={(e) => {
+                        setApiKey(e.target.value);
+                        resetValidation();
+                    }}
+                    placeholder={`sk-...`}
+                />
+
+                {/* OpenRouter Link */}
+                {provider === 'openrouter' && (
+                    <Text size="xs" c="dimmed">
+                        Get your API key from{' '}
+                        <Anchor href="https://openrouter.ai/keys" target="_blank" size="xs">
+                            openrouter.ai/keys
+                        </Anchor>
+                    </Text>
+                )}
+
+                {/* Validation Status */}
+                {validationStatus === 'error' && (
+                    <Alert icon={<XCircle size={16} />} title="Validation Failed" color="red">
+                        <Text size="sm">{validationError}</Text>
+                    </Alert>
+                )}
+
+                {validationStatus === 'success' && validationResult && (
+                    <Alert icon={<CheckCircle size={16} />} title="API Key Validated!" color="teal">
+                        {validationResult.model && (
+                            <Text size="sm">Model: {validationResult.model}</Text>
                         )}
-                    </Button>
-                </CardContent>
-            </Card>
-        </div>
+                    </Alert>
+                )}
+
+                {/* Save Button */}
+                <Button
+                    onClick={handleSave}
+                    disabled={!hasAnyApiKey || saveMutation.isPending || validationStatus === 'validating'}
+                    fullWidth
+                    size="lg"
+                    variant="gradient"
+                    gradient={{ from: 'violet', to: 'grape', deg: 90 }}
+                    leftSection={
+                        validationStatus === 'validating' ? (
+                            <Loader size="xs" color="white" />
+                        ) : null
+                    }
+                >
+                    {validationStatus === 'validating'
+                        ? 'Validating...'
+                        : saveMutation.isPending
+                            ? 'Saving...'
+                            : 'Save Settings'}
+                </Button>
+            </Stack>
+        </Drawer>
     );
 }
