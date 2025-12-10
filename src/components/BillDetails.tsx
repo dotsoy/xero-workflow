@@ -117,12 +117,12 @@ export function BillDetails({
 
     if (isLoading) {
         return (
-            <div className="h-full flex flex-col items-center justify-center p-6 text-center">
-                <Card className="max-w-xs animate-scale-in">
-                    <CardContent className="flex flex-col items-center py-8">
-                        <LoadingSpinner size="lg" className="mb-4" />
-                        <h3 className="text-base font-semibold text-slate-900 mb-2">Extracting Bill Data</h3>
-                        <p className="text-sm text-slate-500 text-center">
+            <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#FAFBFC]">
+                <Card className="max-w-md animate-scale-in">
+                    <CardContent className="flex flex-col items-center py-12">
+                        <LoadingSpinner size="lg" className="mb-6" />
+                        <h3 className="text-lg font-semibold text-[#253858] mb-2">Extracting Bill Data</h3>
+                        <p className="text-sm text-[#505F79] text-center">
                             Analyzing email content and identifying bill fields...
                         </p>
                     </CardContent>
@@ -133,21 +133,21 @@ export function BillDetails({
 
     if (error) {
         return (
-            <div className="h-full flex flex-col items-center justify-center p-6 text-center">
-                <Card className="max-w-xs animate-scale-in">
-                    <CardContent className="flex flex-col items-center py-8">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100 mb-4">
-                            <AlertTriangle className="h-6 w-6 text-red-600" />
+            <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#FAFBFC]">
+                <Card className="max-w-md animate-scale-in">
+                    <CardContent className="flex flex-col items-center py-12">
+                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#FFEBE6] mb-6">
+                            <AlertTriangle className="h-7 w-7 text-[#DE350B]" />
                         </div>
-                        <h3 className="text-base font-semibold text-slate-900 mb-2">Extraction Failed</h3>
-                        <p className="text-sm text-slate-500 text-center mb-4">
+                        <h3 className="text-lg font-semibold text-[#253858] mb-2">Extraction Failed</h3>
+                        <p className="text-sm text-[#505F79] text-center mb-6">
                             {error.message}
                         </p>
-                        <div className="flex gap-2">
-                            <Button variant="outline" onClick={onBack}>
+                        <div className="flex gap-3">
+                            <Button variant="default" onClick={onBack}>
                                 Go Back
                             </Button>
-                            <Button onClick={onRetry}>
+                            <Button variant="primary" onClick={onRetry}>
                                 <RefreshCw className="h-4 w-4" />
                                 Retry
                             </Button>
@@ -160,9 +160,9 @@ export function BillDetails({
 
     if (!bill) {
         return (
-            <div className="h-full flex flex-col items-center justify-center p-6 text-center">
-                <p className="text-slate-500">No bill selected or extraction pending.</p>
-                <Button variant="outline" onClick={onBack} className="mt-4">
+            <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#FAFBFC]">
+                <p className="text-[#505F79]">No bill selected or extraction pending.</p>
+                <Button variant="default" onClick={onBack} className="mt-4">
                     Go Back
                 </Button>
             </div>
@@ -179,41 +179,41 @@ export function BillDetails({
         .filter(([, score]) => typeof score === 'number' && score < 80);
 
     return (
-        <div className="h-full flex flex-col bg-slate-50/50">
+        <div className="h-full flex flex-col bg-[#FAFBFC]">
             {/* Header */}
-            <div className="sticky top-0 z-10 border-b border-slate-200 bg-white/80 backdrop-blur-md px-4 py-3 flex items-center gap-2">
-                <Button variant="ghost" size="icon" onClick={onBack}>
+            <div className="sticky top-0 z-10 border-b border-[#DFE1E6] bg-white px-6 py-4 flex items-center gap-3">
+                <Button variant="subtle" size="md" onClick={onBack}>
                     <ArrowLeft className="h-4 w-4" />
                 </Button>
                 <div className="flex-1">
-                    <h2 className="text-base font-semibold text-slate-900 leading-none">Bill Details</h2>
+                    <h2 className="text-lg font-semibold text-[#253858] leading-none">Bill Details</h2>
                     {lowConfidenceFields.length > 0 && (
-                        <p className="text-[10px] text-amber-600 mt-1 font-medium flex items-center gap-1">
-                            <AlertTriangle className="h-3 w-3" />
+                        <p className="text-xs text-[#FF991F] mt-1.5 font-medium flex items-center gap-1.5">
+                            <AlertTriangle className="h-3.5 w-3.5" />
                             Low confidence on {lowConfidenceFields.length} fields
                         </p>
                     )}
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
                 {/* Email Attachments */}
                 {gmailContent && gmailContent.attachments.length > 0 && (
-                    <div className="mb-4">
-                        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2 px-1">
+                    <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[#7A869A] mb-3 px-1">
                             Attachments
                         </h3>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-2 gap-3">
                             {gmailContent.attachments.map(att => (
-                                <div key={att.id} className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white shadow-sm">
-                                    <div className="h-8 w-8 rounded bg-red-50 flex items-center justify-center shrink-0">
-                                        <span className="text-[10px] font-bold text-red-600">PDF</span>
+                                <div key={att.id} className="flex items-center gap-3 p-3 rounded-lg border border-[#DFE1E6] bg-white">
+                                    <div className="h-10 w-10 rounded bg-[#FFEBE6] flex items-center justify-center shrink-0">
+                                        <span className="text-xs font-bold text-[#DE350B]">PDF</span>
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <p className="text-xs font-medium text-slate-700 truncate">{att.filename}</p>
-                                        <p className="text-[10px] text-slate-400">{(att.size / 1024).toFixed(0)} KB</p>
+                                        <p className="text-sm font-medium text-[#253858] truncate">{att.filename}</p>
+                                        <p className="text-xs text-[#7A869A]">{(att.size / 1024).toFixed(0)} KB</p>
                                     </div>
-                                    <Button size="icon" variant="ghost" onClick={() => onDownloadPdf(att.id, att.filename)}>
+                                    <Button size="md" variant="subtle" onClick={() => onDownloadPdf(att.id, att.filename)}>
                                         <Download className="h-4 w-4" />
                                     </Button>
                                 </div>
@@ -225,28 +225,28 @@ export function BillDetails({
                 {/* Bill Overview Card */}
                 <Card>
                     <CardContent className="space-y-4">
-                        <div className="flex items-center gap-2 mb-2">
-                            <div className="h-8 w-8 rounded-lg bg-indigo-50 flex items-center justify-center">
-                                <FileSpreadsheet className="h-4 w-4 text-indigo-600" />
+                        <div className="flex items-center gap-3 mb-2">
+                            <div className="h-10 w-10 rounded-lg bg-[#DEEBFF] flex items-center justify-center">
+                                <FileSpreadsheet className="h-5 w-5 text-[#0052CC]" />
                             </div>
-                            <h3 className="font-semibold text-slate-900">Bill Overview</h3>
+                            <h3 className="text-base font-semibold text-[#253858]">Bill Overview</h3>
                         </div>
 
                         <div className="grid grid-cols-2 gap-4 text-sm">
                             <div>
-                                <label className="text-xs text-slate-500 block mb-1">Vendor</label>
-                                <div className="font-medium text-slate-900">{bill.contactName}</div>
+                                <label className="text-xs font-semibold text-[#7A869A] block mb-1.5">Vendor</label>
+                                <div className="font-medium text-[#253858]">{bill.contactName}</div>
                             </div>
                             <div>
-                                <label className="text-xs text-slate-500 block mb-1">Total</label>
-                                <div className="font-medium text-slate-900">
+                                <label className="text-xs font-semibold text-[#7A869A] block mb-1.5">Total</label>
+                                <div className="font-semibold text-[#253858]">
                                     {formatCurrency(bill.total, bill.currencyCode)}
                                 </div>
                             </div>
                         </div>
-                        <div className="pt-3 border-t border-slate-100">
-                            <label className="text-xs text-slate-500 block mb-1">Description</label>
-                            <div className="text-sm text-slate-700 leading-relaxed">{bill.description}</div>
+                        <div className="pt-4 border-t border-[#EBECF0]">
+                            <label className="text-xs font-semibold text-[#7A869A] block mb-1.5">Description</label>
+                            <div className="text-sm text-[#505F79] leading-relaxed">{bill.description}</div>
                         </div>
                     </CardContent>
                 </Card>
@@ -255,9 +255,9 @@ export function BillDetails({
                 <Card>
                     <CardContent className="space-y-4">
                         <div className="flex items-center justify-between">
-                            <h3 className="font-semibold text-slate-900 text-sm">Required Fields</h3>
-                            <Badge variant={missingRequiredCount === 0 ? 'success' : 'warning'}>
-                                {missingRequiredCount === 0 ? 'Ready' : `${filledRequiredCount}/${totalRequiredCount} Filled`}
+                            <h3 className="text-base font-semibold text-[#253858]">Required Fields</h3>
+                            <Badge variant={missingRequiredCount === 0 ? 'success' : 'moved'}>
+                                {missingRequiredCount === 0 ? 'Ready' : `${filledRequiredCount}/${totalRequiredCount}`}
                             </Badge>
                         </div>
 
@@ -267,17 +267,20 @@ export function BillDetails({
                                 const filled = isRequiredFieldFilled(field.key, bill);
                                 return (
                                     <div key={field.key as string}>
-                                        <div className="flex justify-between mb-1">
-                                            <label className="text-xs font-medium text-slate-700">{field.label}</label>
-                                            {!filled && <span className="text-[10px] text-red-500 font-medium">Required</span>}
+                                        <div className="flex justify-between mb-1.5">
+                                            <label className="text-xs font-semibold text-[#505F79]">{field.label}</label>
+                                            {!filled && <span className="text-xs text-[#DE350B] font-semibold">Required</span>}
                                         </div>
                                         <input
                                             type={field.type === 'number' ? 'number' : 'text'}
                                             value={value ?? ''}
                                             onChange={e => handleRequiredFieldChange(field.key, e.target.value)}
                                             className={cn(
-                                                "w-full rounded-md border text-sm px-3 py-2 outline-none transition-all",
-                                                filled ? "border-slate-200 focus:border-indigo-500" : "border-red-300 bg-red-50/50 focus:border-red-500"
+                                                "w-full rounded border text-sm px-3 py-2 outline-none transition-all",
+                                                "focus:ring-2 focus:ring-offset-1",
+                                                filled
+                                                    ? "border-[#DFE1E6] bg-[#FAFBFC] focus:border-[#0052CC] focus:ring-[#0052CC] text-[#253858]"
+                                                    : "border-[#FF5630] bg-[#FFEBE6] focus:border-[#DE350B] focus:ring-[#DE350B] text-[#BF2600]"
                                             )}
                                             placeholder={field.placeholder}
                                         />
@@ -290,19 +293,19 @@ export function BillDetails({
 
                 {/* Export Section */}
                 <Card>
-                    <CardContent className="space-y-3">
-                        <h3 className="font-semibold text-slate-900 text-sm">Export to Xero</h3>
+                    <CardContent className="space-y-4">
+                        <h3 className="text-base font-semibold text-[#253858]">Export to Xero</h3>
                         <div className="grid grid-cols-2 gap-3">
-                            <Button variant="outline" onClick={() => handleCopyCsv('header')} className="w-full">
+                            <Button variant="default" onClick={() => handleCopyCsv('header')} className="w-full">
                                 {copiedField === 'header' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                                 Copy Header
                             </Button>
-                            <Button variant="default" onClick={() => handleCopyCsv('row')} className="w-full">
+                            <Button variant="primary" onClick={() => handleCopyCsv('row')} className="w-full">
                                 {copiedField === 'row' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                                 Copy Row Data
                             </Button>
                         </div>
-                        <p className="text-xs text-slate-500 text-center">
+                        <p className="text-xs text-[#7A869A] text-center leading-relaxed">
                             Copy header once, then copy row data for each bill to your CSV file.
                         </p>
                     </CardContent>

@@ -7,14 +7,14 @@ import {
     useSelectStore,
 } from '@ariakit/react';
 import { cn } from '@/lib/utils';
-import { CheckCircle, AlertCircle, Info, AlertTriangle, X } from 'lucide-react';
 
 // ============================================================================
-// Button
+// Button - Atlassian Design System inspired
 // ============================================================================
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-    variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive';
-    size?: 'sm' | 'md' | 'lg' | 'icon';
+    variant?: 'primary' | 'default' | 'subtle' | 'link' | 'danger';
+    size?: 'sm' | 'md' | 'lg';
+    appearance?: 'default' | 'primary' | 'subtle' | 'link' | 'danger';
 }
 
 export function Button({
@@ -27,18 +27,43 @@ export function Button({
     return (
         <AriaButton
             className={cn(
-                'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium',
-                'transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
-                'disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98]',
-                variant === 'default' && 'bg-blue-600 text-white hover:bg-blue-700',
-                variant === 'secondary' && 'bg-slate-100 text-slate-900 hover:bg-slate-200',
-                variant === 'outline' && 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-                variant === 'ghost' && 'text-slate-600 hover:bg-slate-100',
-                variant === 'destructive' && 'bg-red-600 text-white hover:bg-red-700',
+                'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded font-medium',
+                'transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
+                'disabled:pointer-events-none disabled:opacity-50',
+                // Primary (Atlassian Blue)
+                variant === 'primary' && [
+                    'bg-[#0052CC] text-white shadow-sm',
+                    'hover:bg-[#0747A6] active:bg-[#0065FF]',
+                    'focus-visible:ring-[#0052CC]'
+                ],
+                // Default (Neutral)
+                variant === 'default' && [
+                    'bg-[#FAFBFC] text-[#253858] border border-[#DFE1E6]',
+                    'hover:bg-[#EBECF0] active:bg-[#DFE1E6]',
+                    'focus-visible:ring-[#0052CC]'
+                ],
+                // Subtle (Ghost)
+                variant === 'subtle' && [
+                    'bg-transparent text-[#505F79]',
+                    'hover:bg-[#EBECF0] active:bg-[#DFE1E6]',
+                    'focus-visible:ring-[#0052CC]'
+                ],
+                // Link
+                variant === 'link' && [
+                    'bg-transparent text-[#0052CC] underline-offset-4',
+                    'hover:underline hover:text-[#0747A6]',
+                    'focus-visible:ring-[#0052CC]'
+                ],
+                // Danger
+                variant === 'danger' && [
+                    'bg-[#DE350B] text-white shadow-sm',
+                    'hover:bg-[#BF2600] active:bg-[#FF5630]',
+                    'focus-visible:ring-[#DE350B]'
+                ],
+                // Sizes
                 size === 'sm' && 'h-8 px-3 text-xs',
                 size === 'md' && 'h-9 px-4 text-sm',
                 size === 'lg' && 'h-11 px-6 text-base',
-                size === 'icon' && 'h-9 w-9 p-0',
                 className
             )}
             {...props}
@@ -49,12 +74,17 @@ export function Button({
 }
 
 // ============================================================================
-// Cards
+// Cards - Atlassian inspired
 // ============================================================================
 export function Card({ children, className, onClick }: { children: React.ReactNode; className?: string; onClick?: () => void }) {
     return (
         <div
-            className={cn('rounded-xl border border-slate-200 bg-white shadow-sm', className)}
+            className={cn(
+                'rounded-lg border border-[#DFE1E6] bg-white',
+                'shadow-[0_1px_1px_rgba(9,30,66,0.25),0_0_1px_rgba(9,30,66,0.31)]',
+                onClick && 'cursor-pointer transition-all hover:shadow-[0_4px_8px_-2px_rgba(9,30,66,0.25),0_0_1px_rgba(9,30,66,0.31)]',
+                className
+            )}
             onClick={onClick}
         >
             {children}
@@ -63,19 +93,19 @@ export function Card({ children, className, onClick }: { children: React.ReactNo
 }
 
 export function CardHeader({ children, className }: { children: React.ReactNode; className?: string }) {
-    return <div className={cn('p-4 border-b border-slate-100', className)}>{children}</div>;
+    return <div className={cn('px-6 py-4 border-b border-[#EBECF0]', className)}>{children}</div>;
 }
 
 export function CardTitle({ children, className }: { children: React.ReactNode; className?: string }) {
-    return <h3 className={cn('text-base font-semibold text-slate-900', className)}>{children}</h3>;
+    return <h3 className={cn('text-base font-semibold text-[#253858]', className)}>{children}</h3>;
 }
 
 export function CardContent({ children, className }: { children: React.ReactNode; className?: string }) {
-    return <div className={cn('p-4', className)}>{children}</div>;
+    return <div className={cn('px-6 py-4', className)}>{children}</div>;
 }
 
 // ============================================================================
-// Badge
+// Badge - Atlassian Lozenge inspired
 // ============================================================================
 export function Badge({
     children,
@@ -84,18 +114,18 @@ export function Badge({
 }: {
     children: React.ReactNode;
     className?: string;
-    variant?: 'default' | 'secondary' | 'success' | 'warning' | 'error' | 'outline';
+    variant?: 'default' | 'success' | 'removed' | 'inprogress' | 'new' | 'moved';
 }) {
     return (
         <span
             className={cn(
-                'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
-                variant === 'default' && 'bg-blue-100 text-blue-800',
-                variant === 'secondary' && 'bg-slate-100 text-slate-800',
-                variant === 'success' && 'bg-emerald-100 text-emerald-800',
-                variant === 'warning' && 'bg-amber-100 text-amber-800',
-                variant === 'error' && 'bg-red-100 text-red-800',
-                variant === 'outline' && 'border border-slate-200 bg-white text-slate-600',
+                'inline-flex items-center rounded-sm px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide',
+                variant === 'default' && 'bg-[#DFE1E6] text-[#505F79]',
+                variant === 'success' && 'bg-[#E3FCEF] text-[#006644]',
+                variant === 'removed' && 'bg-[#FFEBE6] text-[#BF2600]',
+                variant === 'inprogress' && 'bg-[#DEEBFF] text-[#0747A6]',
+                variant === 'new' && 'bg-[#EAE6FF] text-[#403294]',
+                variant === 'moved' && 'bg-[#FFF0D6] text-[#974F0C]',
                 className
             )}
         >
@@ -105,24 +135,29 @@ export function Badge({
 }
 
 // ============================================================================
-// Loading Spinner
+// Loading Spinner - Atlassian inspired
 // ============================================================================
 export function LoadingSpinner({ size = 'md', label, className }: { size?: 'sm' | 'md' | 'lg'; label?: string; className?: string }) {
     const sizeClasses = {
-        sm: 'h-4 w-4',
-        md: 'h-6 w-6',
-        lg: 'h-10 w-10'
+        sm: 'h-4 w-4 border-2',
+        md: 'h-6 w-6 border-2',
+        lg: 'h-10 w-10 border-[3px]'
     };
     return (
-        <div className={cn('flex flex-col items-center gap-2', className)}>
-            <div className={cn('animate-spin rounded-full border-2 border-slate-200 border-t-blue-600', sizeClasses[size])} />
-            {label && <span className="text-sm text-slate-500">{label}</span>}
+        <div className={cn('flex flex-col items-center gap-3', className)}>
+            <div
+                className={cn(
+                    'animate-spin rounded-full border-[#DFE1E6] border-t-[#0052CC]',
+                    sizeClasses[size]
+                )}
+            />
+            {label && <span className="text-sm text-[#505F79] font-medium">{label}</span>}
         </div>
     );
 }
 
 // ============================================================================
-// Select (LabelSelect)
+// Select - Atlassian inspired
 // ============================================================================
 export function LabelSelect({
     value,
@@ -142,19 +177,24 @@ export function LabelSelect({
         <SelectProvider store={store}>
             <AriaSelect
                 className={cn(
-                    'flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700',
-                    'shadow-sm hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500',
+                    'flex items-center justify-between rounded border border-[#DFE1E6] bg-[#FAFBFC] px-3 text-sm font-medium text-[#253858]',
+                    'hover:bg-[#EBECF0] focus:outline-none focus:ring-2 focus:ring-[#0052CC] focus:ring-offset-1',
+                    'transition-colors duration-150',
                     className
                 )}
             >
                 {selectedOption?.label ?? 'Select'}
             </AriaSelect>
-            <SelectPopover gutter={4} sameWidth className="z-50 rounded-lg border border-slate-200 bg-white shadow-lg">
+            <SelectPopover
+                gutter={4}
+                sameWidth
+                className="z-50 rounded-lg border border-[#DFE1E6] bg-white shadow-[0_8px_16px_-4px_rgba(9,30,66,0.25),0_0_1px_rgba(9,30,66,0.31)] overflow-hidden"
+            >
                 {options.map(opt => (
                     <SelectItem
                         key={opt.value}
                         value={opt.value}
-                        className="px-3 py-2 text-sm cursor-pointer hover:bg-slate-100 data-[active-item]:bg-slate-100"
+                        className="px-4 py-2 text-sm text-[#253858] cursor-pointer hover:bg-[#DEEBFF] data-[active-item]:bg-[#DEEBFF] transition-colors"
                     >
                         {opt.label}
                     </SelectItem>
