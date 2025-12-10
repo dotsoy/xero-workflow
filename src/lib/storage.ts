@@ -1,25 +1,13 @@
-import { readTextFile, writeTextFile, mkdir, exists } from '@tauri-apps/plugin-fs';
-import { appDataDir, join } from '@tauri-apps/api/path';
 import type { XeroBill } from './types';
 
-const STORAGE_FILE = 'xero_bills.json';
+const STORAGE_KEY = 'xero_bills';
 
-async function getStoragePath(): Promise<string> {
-    const appDir = await appDataDir();
-    // Ensure the app data directory exists
-    if (!(await exists(appDir))) {
-        await mkdir(appDir, { recursive: true });
-    }
-    return join(appDir, STORAGE_FILE);
-}
-
-async function readStorage(): Promise<XeroBill[]> {
+function readStorage(): XeroBill[] {
     try {
-        const path = await getStoragePath();
-        if (!(await exists(path))) {
+        const content = localStorage.getItem(STORAGE_KEY);
+        if (!content) {
             return [];
         }
-        const content = await readTextFile(path);
         return JSON.parse(content) as XeroBill[];
     } catch (error) {
         console.error('[Storage] Failed to read storage:', error);
@@ -27,9 +15,8 @@ async function readStorage(): Promise<XeroBill[]> {
     }
 }
 
-async function writeStorage(bills: XeroBill[]): Promise<void> {
-    const path = await getStoragePath();
-    await writeTextFile(path, JSON.stringify(bills, null, 2));
+function writeStorage(bills: XeroBill[]): void {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(bills));
 }
 
 export const storage = {
@@ -43,11 +30,11 @@ export const storage = {
             bills.push(bill);
         }
 
-        await writeStorage(bills);
+        writeStorage(bills);
     },
 
     async getBills(): Promise<XeroBill[]> {
-        return readStorage();
+        return Promise.resolve(readStorage());
     },
 
     async getBill(id: string): Promise<XeroBill | null> {
@@ -58,7 +45,7 @@ export const storage = {
     async deleteBill(id: string): Promise<void> {
         const bills = await this.getBills();
         const filtered = bills.filter(b => b.id !== id);
-        await writeStorage(filtered);
+        writeStorage(filtered);
     },
 
     async updateBillStatus(id: string, status: XeroBill['status']): Promise<void> {

@@ -67,8 +67,8 @@ export const accountCodes = {
      * Get custom account codes
      */
     async getCustomCodes(): Promise<AccountCode[]> {
-        const result = await chrome.storage.local.get(CUSTOM_CODES_KEY);
-        return (result[CUSTOM_CODES_KEY] as AccountCode[]) || [];
+        const result = localStorage.getItem(CUSTOM_CODES_KEY);
+        return result ? JSON.parse(result) as AccountCode[] : [];
     },
 
     /**
@@ -80,7 +80,7 @@ export const accountCodes = {
 
         if (!exists) {
             custom.push(code);
-            await chrome.storage.local.set({ [CUSTOM_CODES_KEY]: custom });
+            localStorage.setItem(CUSTOM_CODES_KEY, JSON.stringify(custom));
         }
     },
 
@@ -88,8 +88,8 @@ export const accountCodes = {
      * Get recently used account codes
      */
     async getRecentCodes(): Promise<string[]> {
-        const result = await chrome.storage.local.get(RECENT_CODES_KEY);
-        return (result[RECENT_CODES_KEY] as string[]) || [];
+        const result = localStorage.getItem(RECENT_CODES_KEY);
+        return result ? JSON.parse(result) as string[] : [];
     },
 
     /**
@@ -107,7 +107,7 @@ export const accountCodes = {
         // Keep only last 10
         const updated = filtered.slice(0, 10);
 
-        await chrome.storage.local.set({ [RECENT_CODES_KEY]: updated });
+        localStorage.setItem(RECENT_CODES_KEY, JSON.stringify(updated));
     },
 
     /**

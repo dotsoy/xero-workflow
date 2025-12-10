@@ -1,29 +1,20 @@
-import { readTextFile, writeTextFile, exists } from '@tauri-apps/plugin-fs';
-import { appDataDir, join } from '@tauri-apps/api/path';
-import type { ExtractionResult } from './types';
 import { OpenRouter } from '@openrouter/sdk';
+import type { ExtractionResult } from './types';
 
-const SETTINGS_FILE = 'llm_settings.json';
-
+const SETTINGS_KEY = 'llm_settings';
 export interface LLMSettings {
     apiKey: string;
     provider: 'openai' | 'gemini' | 'openrouter';
     model?: string; // Optional: for OpenRouter model selection
 }
 
-async function getSettingsPath(): Promise<string> {
-    const appDir = await appDataDir();
-    return join(appDir, SETTINGS_FILE);
-}
-
 export const llmSettings = {
     async get(): Promise<LLMSettings | null> {
         try {
-            const path = await getSettingsPath();
-            if (!(await exists(path))) {
+            const content = localStorage.getItem(SETTINGS_KEY);
+            if (!content) {
                 return null;
             }
-            const content = await readTextFile(path);
             return JSON.parse(content) as LLMSettings;
         } catch (error) {
             console.error('[LLM] Failed to read settings:', error);
@@ -32,8 +23,7 @@ export const llmSettings = {
     },
 
     async set(settings: LLMSettings): Promise<void> {
-        const path = await getSettingsPath();
-        await writeTextFile(path, JSON.stringify(settings, null, 2));
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings, null, 2));
     }
 };
 
@@ -62,8 +52,8 @@ function createOpenRouterClient(apiKey: string): OpenRouter {
  * Validate OpenRouter API key by making a simple API call using official SDK
  */
 export async function validateOpenRouterApiKey(
-	apiKey: string,
-	model: string = 'z-ai/glm-4.5-air:free'
+    apiKey: string,
+    model: string = 'z-ai/glm-4.5-air:free'
 ): Promise<ApiKeyValidationResult> {
     try {
         console.log('[GmailToXero] [LLM] Validating OpenRouter API key', { model });
@@ -292,8 +282,8 @@ async function extractWithOpenAI(content: string, apiKey: string): Promise<Extra
         throw new Error(`OpenAI API error: ${response.statusText}`);
     }
 
-	    const data = await response.json();
-	    return normalizeExtractionResult(JSON.parse(data.choices[0].message.content));
+    const data = await response.json();
+    return normalizeExtractionResult(JSON.parse(data.choices[0].message.content));
 }
 
 async function extractWithGemini(content: string, apiKey: string): Promise<ExtractionResult> {
@@ -324,9 +314,9 @@ async function extractWithGemini(content: string, apiKey: string): Promise<Extra
         throw new Error(`Gemini API error: ${response.statusText}`);
     }
 
-	    const data = await response.json();
-	    const text = data.candidates[0].content.parts[0].text;
-	    return normalizeExtractionResult(JSON.parse(text));
+    const data = await response.json();
+    const text = data.candidates[0].content.parts[0].text;
+    return normalizeExtractionResult(JSON.parse(text));
 }
 
 /**
@@ -361,40 +351,40 @@ function parseJsonResponse(responseContent: string): ExtractionResult {
  * Normalize LLM extraction result to ensure correct types and formats
  */
 function normalizeExtractionResult(raw: any): ExtractionResult {
-	    const result: any = { ...raw };
+    const result: any = { ...raw };
 
-	    const normalizeNumber = (value: any): number | undefined => {
-	        if (value === undefined || value === null) return undefined;
-	        if (typeof value === 'number') return value;
-	        const numeric = parseFloat(String(value).replace(/[^0-9.-]/g, ''));
-	        return isNaN(numeric) ? undefined : numeric;
-	    };
+    const normalizeNumber = (value: any): number | undefined => {
+        if (value === undefined || value === null) return undefined;
+        if (typeof value === 'number') return value;
+        const numeric = parseFloat(String(value).replace(/[^0-9.-]/g, ''));
+        return isNaN(numeric) ? undefined : numeric;
+    };
 
-	    const total = normalizeNumber(result.total);
-	    if (total !== undefined) {
-	        result.total = total;
-	    }
+    const total = normalizeNumber(result.total);
+    if (total !== undefined) {
+        result.total = total;
+    }
 
-	    const taxAmount = normalizeNumber(result.taxAmount);
-	    if (taxAmount !== undefined) {
-	        result.taxAmount = taxAmount;
-	    }
+    const taxAmount = normalizeNumber(result.taxAmount);
+    if (taxAmount !== undefined) {
+        result.taxAmount = taxAmount;
+    }
 
-	    const quantity = normalizeNumber(result.quantity);
-	    if (quantity !== undefined) {
-	        result.quantity = quantity;
-	    }
+    const quantity = normalizeNumber(result.quantity);
+    if (quantity !== undefined) {
+        result.quantity = quantity;
+    }
 
-	    const unitAmount = normalizeNumber(result.unitAmount);
-	    if (unitAmount !== undefined) {
-	        result.unitAmount = unitAmount;
-	    }
+    const unitAmount = normalizeNumber(result.unitAmount);
+    if (unitAmount !== undefined) {
+        result.unitAmount = unitAmount;
+    }
 
-	    if (result.currencyCode) {
-	        result.currencyCode = String(result.currencyCode).toUpperCase();
-	    }
+    if (result.currencyCode) {
+        result.currencyCode = String(result.currencyCode).toUpperCase();
+    }
 
-	    return result as ExtractionResult;
+    return result as ExtractionResult;
 }
 
 /**
@@ -405,7 +395,7 @@ async function extractWithOpenRouter(
     apiKey: string,
     model?: string
 ): Promise<ExtractionResult> {
-	    const selectedModel = model || 'z-ai/glm-4.5-air:free';
+    const selectedModel = model || 'z-ai/glm-4.5-air:free';
     const openrouter = createOpenRouterClient(apiKey);
 
     console.log('[GmailToXero] [LLM] extractWithOpenRouter called', {
@@ -442,8 +432,8 @@ async function extractWithOpenRouter(
             }
         }
 
-	        console.log('[GmailToXero] [LLM] OpenRouter response received, length:', responseContent.length);
-	        return normalizeExtractionResult(parseJsonResponse(responseContent));
+        console.log('[GmailToXero] [LLM] OpenRouter response received, length:', responseContent.length);
+        return normalizeExtractionResult(parseJsonResponse(responseContent));
     } catch (error) {
         console.error('[GmailToXero] [LLM] OpenRouter extraction failed', error);
         throw error;

@@ -1,4 +1,3 @@
-import { fetch } from '@tauri-apps/plugin-http';
 import { authService } from './auth';
 
 export interface GmailMessageSummary {
@@ -44,6 +43,14 @@ export class GmailService {
         return authService.getAccessToken();
     }
 
+    async getAuthToken(force: boolean = false): Promise<string> {
+        if (force) {
+            await authService.initiateOAuthFlow();
+            return ''; // Will redirect
+        }
+        return authService.getAccessToken();
+    }
+
     private async fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
         const token = await this.ensureAuth();
         const headers: Record<string, string> = {
@@ -57,15 +64,24 @@ export class GmailService {
         });
 
         if (response.status === 401) {
-            // Token might be expired, clear and retry
-            console.log('[GmailService] 401 Unauthorized, clearing tokens and retrying...');
-            await authService.clearTokens();
-            const newToken = await this.ensureAuth();
-            const newHeaders: Record<string, string> = {
-                'Authorization': `Bearer ${newToken}`,
-                'Content-Type': 'application/json',
-            };
-            return fetch(url, { ...options, headers: newHeaders });
+            console.log('[GmailService] 401 Unauthorized, trying token refresh...');
+            try {
+                const refreshed = await authService.refreshAccessToken();
+                const newHeaders: Record<string, string> = {
+                    'Authorization': `Bearer ${refreshed.access_token}`,
+                    'Content-Type': 'application/json',
+                };
+                return fetch(url, { ...options, headers: newHeaders });
+            } catch (e) {
+                console.warn('[GmailService] refresh failed, clearing tokens and re-auth...', e);
+                await authService.clearTokens();
+                const newToken = await this.ensureAuth();
+                const newHeaders: Record<string, string> = {
+                    'Authorization': `Bearer ${newToken}`,
+                    'Content-Type': 'application/json',
+                };
+                return fetch(url, { ...options, headers: newHeaders });
+            }
         }
 
         if (!response.ok) {
@@ -75,15 +91,15 @@ export class GmailService {
         return response;
     }
 
-	    async listMessages(maxResults: number = 10, labelIds?: string[]): Promise<GmailMessageSummary[]> {
-	        const params = new URLSearchParams({ maxResults: String(maxResults) });
-	        if (labelIds && labelIds.length > 0) {
-	            for (const id of labelIds) {
-	                params.append('labelIds', id);
-	            }
-	        }
-	        const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`;
-	        const response = await this.fetchWithAuth(url);
+    async listMessages(maxResults: number = 10, labelIds?: string[]): Promise<GmailMessageSummary[]> {
+        const params = new URLSearchParams({ maxResults: String(maxResults) });
+        if (labelIds && labelIds.length > 0) {
+            for (const id of labelIds) {
+                params.append('labelIds', id);
+            }
+        }
+        const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`;
+        const response = await this.fetchWithAuth(url);
         const data = await response.json();
 
         if (!data.messages) return [];

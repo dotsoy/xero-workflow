@@ -1,5 +1,12 @@
 import type { GmailMessageFull, GmailPayload } from '@/services/gmail';
-import type { GmailContent } from './gmail-parser';
+
+export interface GmailContent {
+    emailBody: string;
+    subject: string;
+    from: string;
+    date: string;
+    isThread: boolean;
+}
 
 export interface ParsedAttachment {
     id: string;

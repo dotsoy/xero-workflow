@@ -1,4 +1,4 @@
-import { useState, createContext, useContext, useCallback } from 'react';
+import { useState, createContext, useContext, useCallback, useEffect } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, FileSpreadsheet, Mail, ArrowLeft, Download, Inbox, RefreshCw, X, CheckCircle, AlertCircle, Info } from 'lucide-react';
 import {
@@ -11,9 +11,12 @@ import {
 } from '@ariakit/react';
 import { extractBillData } from '@/lib/llm';
 import { validateExtraction } from '@/lib/validation';
+
+import { SettingsPanel } from './SettingsPanel';
 import { cn, formatCurrency } from '@/lib/utils';
 import type { ExtractionResult } from '@/lib/types';
 import { gmailService, type GmailMessageSummary } from '@/services/gmail';
+import { authService } from '@/services/auth';
 import { parseGmailMessage, type GmailAPIContent } from '@/lib/gmail-api-parser';
 
 // ============================================================================
@@ -29,7 +32,7 @@ export function useToast() {
     const context = useContext(ToastContext);
     if (!context) {
         // Return a no-op if not in provider (for standalone usage)
-        return { showToast: () => {} };
+        return { showToast: () => { } };
     }
     return context;
 }
@@ -309,32 +312,57 @@ export function ExtractionView() {
     const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
     const [extractedBill, setExtractedBill] = useState<ExtractionResult | null>(null);
     const [gmailContent, setGmailContent] = useState<GmailAPIContent | null>(null);
-	    const [labelFilter, setLabelFilter] = useState<LabelFilterId>('INBOX');
+    const [labelFilter, setLabelFilter] = useState<LabelFilterId>('INBOX');
     const { showToast } = useToast();
 
-    // Query to list emails
-	    const {
-	        data: messages,
-	        isLoading: isLoadingMessages,
-	        error: listError,
-	        refetch: refetchMessages
-	    } = useQuery({
-	        queryKey: ['gmail-messages', labelFilter],
-	        queryFn: async () => {
-	            try {
-	                const labels = labelFilter === 'ALL' ? undefined : [labelFilter];
-	                return await gmailService.listMessages(10, labels);
-	            } catch (error: any) {
-	                if (error.message?.includes('token') || error.message?.includes('Auth')) {
-	                    throw new Error('AUTH_REQUIRED');
-	                }
-	                throw error;
-	            }
-	        },
-	        retry: false
-	    });
 
-    // Mutation to extract bill from a specific message
+
+
+
+    // Query to list emails
+    const {
+        data: messages,
+        isLoading: isLoadingMessages,
+        error: listError,
+        refetch: refetchMessages
+    } = useQuery({
+        queryKey: ['gmail-messages', labelFilter],
+        queryFn: async () => {
+            try {
+                const labels = labelFilter === 'ALL' ? undefined : [labelFilter];
+                return await gmailService.listMessages(10, labels);
+            } catch (error: any) {
+                if (error.message?.includes('token') || error.message?.includes('Auth')) {
+                    throw new Error('AUTH_REQUIRED');
+                }
+                throw error;
+            }
+        },
+        retry: false
+    });
+
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get('code');
+
+        if (code) {
+            console.log('[ExtractionView] Found OAuth code in URL, exchanging...');
+            window.history.replaceState({}, document.title, window.location.pathname);
+
+            authService.handleCallback(code)
+                .then(() => {
+                    showToast('success', 'Successfully connected to Gmail');
+                    refetchMessages();
+                })
+                .catch(err => {
+                    console.error('Auth callback error', err);
+                    showToast('error', 'Authentication failed: ' + err.message);
+                });
+        }
+    }, [refetchMessages, showToast]);
+
+
     const extractMutation = useMutation({
         mutationFn: async (messageId: string) => {
             console.log('[GmailToXero] [Extraction] Fetching message details for', messageId);
@@ -376,7 +404,7 @@ export function ExtractionView() {
         }
     });
 
-	    const handleConnect = async () => {
+    const handleConnect = async () => {
         try {
             await gmailService.getAuthToken(true);
             refetchMessages();
@@ -385,13 +413,13 @@ export function ExtractionView() {
         }
     };
 
-	    const handleSelectMessage = (messageId: string) => {
+    const handleSelectMessage = (messageId: string) => {
         setSelectedMessageId(messageId);
         setView('detail');
         extractMutation.mutate(messageId);
     };
 
-	    const handleBack = () => {
+    const handleBack = () => {
         setView('list');
         setSelectedMessageId(null);
         setExtractedBill(null);
@@ -450,6 +478,9 @@ export function ExtractionView() {
                         <h2 className="text-sm font-semibold text-slate-900">Recent Emails</h2>
                     </div>
                     <div className="flex items-center gap-2">
+                        <div className="relative z-50">
+                            <SettingsPanel />
+                        </div>
                         <LabelSelect
                             value={labelFilter}
                             onChange={(value: string) => setLabelFilter(value as LabelFilterId)}
@@ -583,20 +614,20 @@ export function ExtractionView() {
         );
     }
 
-	// Average confidence
-	const avgConfidence = extractedBill.confidence
-	    ? Math.round(
-	        Object.values(extractedBill.confidence).reduce((a: number, b: number) => a + b, 0) /
-	        Object.keys(extractedBill.confidence).length
-	    )
-	    : 0;
+    // Average confidence
+    const avgConfidence = extractedBill.confidence
+        ? Math.round(
+            Object.values(extractedBill.confidence).reduce((a: number, b: number) => a + b, 0) /
+            Object.keys(extractedBill.confidence).length
+        )
+        : 0;
 
-	const lowConfidenceFields = extractedBill.confidence
-	    ? Object.entries(extractedBill.confidence).filter(([_, score]) => (score as number) < 70)
-	    : [];
+    const lowConfidenceFields = extractedBill.confidence
+        ? Object.entries(extractedBill.confidence).filter(([_, score]) => (score as number) < 70)
+        : [];
 
-	// Xero CSV one-line preview using all fields from the LLM
-	const csvPreviewFields = [
+    // Xero CSV one-line preview using all fields from the LLM
+    const csvPreviewFields = [
         { label: '*ContactName', value: extractedBill.contactName },
         { label: 'EmailAddress', value: extractedBill.emailAddress ?? gmailContent?.from ?? '' },
         { label: 'POAddressLine1', value: extractedBill.poAddressLine1 ?? '' },
@@ -629,67 +660,67 @@ export function ExtractionView() {
         { label: 'TrackingName2', value: extractedBill.trackingName2 ?? '' },
         { label: 'TrackingOption2', value: extractedBill.trackingOption2 ?? '' },
         { label: 'Currency', value: extractedBill.currencyCode }
-	    ];
+    ];
 
-	// Required-field completion stats (for UI and CSV copy gating)
-	const totalRequiredCount = REQUIRED_FIELD_CONFIG.length;
-	let filledRequiredCount = 0;
-	for (const field of REQUIRED_FIELD_CONFIG) {
-	    if (isRequiredFieldFilled(field.key, extractedBill)) {
-	        filledRequiredCount += 1;
-	    }
-	}
-	const missingRequiredCount = totalRequiredCount - filledRequiredCount;
+    // Required-field completion stats (for UI and CSV copy gating)
+    const totalRequiredCount = REQUIRED_FIELD_CONFIG.length;
+    let filledRequiredCount = 0;
+    for (const field of REQUIRED_FIELD_CONFIG) {
+        if (isRequiredFieldFilled(field.key, extractedBill)) {
+            filledRequiredCount += 1;
+        }
+    }
+    const missingRequiredCount = totalRequiredCount - filledRequiredCount;
 
-	// Raw CSV header & row preview (Xero import format, one line)
-	const csvHeaderRow = csvPreviewFields.map(field => field.label.replace(/^\*/, '')).join(',');
-	const csvRow = csvPreviewFields
-	    .map(field => {
-	        const rawValue = field.value ?? '';
-	        const isEmpty = rawValue === '' || rawValue === undefined || rawValue === null;
-	        const valueForCsv = isEmpty ? '' : String(rawValue);
-	        return escapeCsv(valueForCsv);
-	    })
-	    .join(',');
+    // Raw CSV header & row preview (Xero import format, one line)
+    const csvHeaderRow = csvPreviewFields.map(field => field.label.replace(/^\*/, '')).join(',');
+    const csvRow = csvPreviewFields
+        .map(field => {
+            const rawValue = field.value ?? '';
+            const isEmpty = rawValue === '' || rawValue === undefined || rawValue === null;
+            const valueForCsv = isEmpty ? '' : String(rawValue);
+            return escapeCsv(valueForCsv);
+        })
+        .join(',');
 
-	const handleRequiredFieldChange = (key: keyof ExtractionResult, raw: string) => {
-	    setExtractedBill(prev => {
-	        if (!prev) return prev;
-	        const next: any = { ...prev };
+    const handleRequiredFieldChange = (key: keyof ExtractionResult, raw: string) => {
+        setExtractedBill(prev => {
+            if (!prev) return prev;
+            const next: any = { ...prev };
 
-	        if (key === 'quantity' || key === 'unitAmount') {
-	            if (raw === '') {
-	                next[key] = undefined;
-	            } else {
-	                const num = Number(raw);
-	                next[key] = Number.isNaN(num) ? undefined : num;
-	            }
-	        } else {
-	            next[key] = raw;
-	        }
+            if (key === 'quantity' || key === 'unitAmount') {
+                if (raw === '') {
+                    next[key] = undefined;
+                } else {
+                    const num = Number(raw);
+                    next[key] = Number.isNaN(num) ? undefined : num;
+                }
+            } else {
+                next[key] = raw;
+            }
 
-	        return next;
-	    });
-	};
+            return next;
+        });
+    };
 
-	const handleCopyCsv = async (mode: 'header' | 'row' | 'both') => {
-	    let text: string;
-	    if (mode === 'header') {
-	        text = csvHeaderRow;
-	    } else if (mode === 'row') {
-	        text = csvRow;
-	    } else {
-	        text = `${csvHeaderRow}\n${csvRow}`;
-	    }
+    const handleCopyCsv = async (mode: 'header' | 'row' | 'both') => {
+        let text: string;
+        if (mode === 'header') {
+            text = csvHeaderRow;
+        } else if (mode === 'row') {
+            text = csvRow;
+        } else {
+            text = `${csvHeaderRow}\n${csvRow}`;
+        }
 
-	    try {
-	        await navigator.clipboard.writeText(text);
-	        showToast('success', 'Copied CSV to clipboard');
-	    } catch (err) {
-	        console.error('[GmailToXero] [Extraction] Failed to copy CSV to clipboard', err);
-	        showToast('error', 'Failed to copy to clipboard. Please select and copy manually.');
-	    }
-	};
+        try {
+            await navigator.clipboard.writeText(text);
+            showToast('success', 'Copied CSV to clipboard');
+        } catch (err) {
+            console.error('[GmailToXero] [Extraction] Failed to copy CSV to clipboard', err);
+            showToast('error', 'Failed to copy to clipboard. Please select and copy manually.');
+        }
+    };
 
     return (
         <div className="h-full flex flex-col bg-gradient-to-b from-slate-50 to-slate-100">
